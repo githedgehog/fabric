@@ -77,8 +77,9 @@ func gatewayTestKube(t *testing.T, now time.Time) kclient.Reader {
 		},
 		&gwintapi.GatewayAgent{
 			Name: "gateway-1", Namespace: kmetav1.NamespaceDefault,
-			Status: gwintapi.GatewayAgentStatus{State: gwintapi.GatewayState{
-				Dataplane: gwintapi.DataplaneStatus{Version: "v0.39.0"},
+			Status: gwintapi.GatewayAgentStatus{LastHeartbeat: kmetav1.NewTime(now.Add(-5 * time.Second)), State: gwintapi.GatewayState{
+				LastCollectedTime: kmetav1.NewTime(now.Add(-20 * time.Second)),
+				Dataplane:         gwintapi.DataplaneStatus{Version: "v0.39.0"},
 				Interfaces: map[string]gwintapi.GatewayStateInterface{
 					"port1": {
 						OperStatus:    gwintapi.InterfaceOperStatusUp,
@@ -129,9 +130,9 @@ func TestGatewayPort(t *testing.T) {
 	require.NotNil(t, out.GatewayTransceiverState)
 	require.Equal(t, "DAC", out.GatewayTransceiverState.CableClass)
 
-	text, err := out.MarshalText(PortIn{}, now)
+	text, err := out.MarshalText(PortIn{Port: "gateway-1/port1"}, now)
 	require.NoError(t, err)
-	for _, want := range []string{"Used in Connection s5248-03--gateway--gateway-1:", "10G/auto", "2 hours ago", "↓ 2,110", "Ethernet2", "S5248F-ON", "CableClass: DAC", "CableLength: 1m"} {
+	for _, want := range []string{"Used in Connection s5248-03--gateway--gateway-1:", "Gateway: gateway-1 (collected 20 seconds ago)\n", "10G/auto", "2 hours ago", "↓ 2,110", "Ethernet2", "S5248F-ON", "CableClass: DAC", "CableLength: 1m"} {
 		require.Contains(t, text, want)
 	}
 
@@ -178,7 +179,7 @@ func TestGateway(t *testing.T) {
 
 	text, err := out.MarshalText(GatewayIn{Ports: true, Transceivers: true, Counters: true, Lasers: true}, now)
 	require.NoError(t, err)
-	for _, want := range []string{"Ready", "v0.39.0", "0000:05:00.0", "0000:05:00.1", "SFP28 25GBASE-CR-DAC-1.0M", "COPPER_PIGTAIL", "1m", "↑ 1,582", "Laser Status:"} {
+	for _, want := range []string{"Ready", "v0.39.0", "5 seconds ago", "0000:05:00.0", "0000:05:00.1", "SFP28 25GBASE-CR-DAC-1.0M", "COPPER_PIGTAIL", "1m", "↑ 1,582", "Laser Status:"} {
 		require.Contains(t, text, want)
 	}
 }
@@ -186,8 +187,10 @@ func TestGateway(t *testing.T) {
 func TestLLDPOutMarshalTextGateway(t *testing.T) {
 	t.Parallel()
 
+	now := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 	out := &LLDPOut{
-		Neighbors: map[string]map[string]apiutil.LLDPNeighborStatus{},
+		Neighbors:        map[string]map[string]apiutil.LLDPNeighborStatus{},
+		GatewayCollected: map[string]apiutil.Collected{"gateway-1": {Time: kmetav1.NewTime(now.Add(-20 * time.Second))}},
 		GatewayNeighbors: map[string]map[string]apiutil.LLDPNeighborStatus{
 			"gateway-1": {
 				"port1": {
@@ -209,11 +212,11 @@ func TestLLDPOutMarshalTextGateway(t *testing.T) {
 		},
 	}
 
-	res, err := out.MarshalText(LLDPIn{}, time.Now())
+	res, err := out.MarshalText(LLDPIn{}, now)
 	require.NoError(t, err)
 
 	lines := strings.Split(strings.TrimSpace(res), "\n")
-	require.Equal(t, "Gateway: gateway-1", lines[0])
+	require.Equal(t, "Gateway: gateway-1 (collected 20 seconds ago)", lines[0])
 	require.Len(t, lines, 4)
 	require.True(t, strings.HasPrefix(lines[2], "MLX0"))
 	require.Contains(t, lines[3], "E1/4 (want E1/3)")
