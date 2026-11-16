@@ -479,6 +479,8 @@ spec:
                       type: object
                     description: Domains holds every domain of the switch's fabric
                     type: object
+                  enableGTSM:
+                    type: boolean
                   enforceInterval:
                     format: int32
                     type: integer

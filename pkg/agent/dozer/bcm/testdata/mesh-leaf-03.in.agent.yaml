@@ -67,6 +67,7 @@ spec:
     domains:
       default:
         gatewayASN: 65534
+    enableGTSM: true
     eslagESIPrefix: '00:f2:00:00:'
     eslagMACBase: f2:00:00:00:00:00
     fabricMTU: 9100

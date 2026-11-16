@@ -3265,6 +3265,7 @@
         config:
           as: 65102
           as-notation: ASDOT
+          fast-external-failover: true
           network-import-check: true
           router-id: 172.30.8.4
   weight: 80
@@ -3286,6 +3287,7 @@
         config:
           as: 65102
           as-notation: ASDOT
+          fast-external-failover: true
           network-import-check: true
           router-id: 172.30.8.4
   weight: 80
@@ -3307,6 +3309,7 @@
         config:
           as: 65102
           as-notation: ASDOT
+          fast-external-failover: true
           network-import-check: true
           router-id: 172.30.8.4
   weight: 80
@@ -3328,6 +3331,7 @@
         config:
           as: 65102
           as-notation: ASDOT
+          fast-external-failover: true
           network-import-check: true
           router-id: 172.30.8.4
   weight: 80
@@ -3349,6 +3353,7 @@
         config:
           as: 65102
           as-notation: ASDOT
+          fast-external-failover: false
           network-import-check: true
           router-id: 172.30.8.4
   weight: 80
@@ -3561,6 +3566,7 @@
         enabled: true
         neighbor-address: 172.30.128.10
         peer-as: 65100
+        ttl-security-hops: 1
       enable-bfd:
         config:
           bfd-profile: fabric
@@ -3590,6 +3596,7 @@
         enabled: true
         neighbor-address: 172.30.128.30
         peer-as: 65100
+        ttl-security-hops: 1
       enable-bfd:
         config:
           bfd-profile: fabric
@@ -3619,6 +3626,7 @@
         enabled: true
         neighbor-address: 172.30.128.32
         peer-as: 65100
+        ttl-security-hops: 1
       enable-bfd:
         config:
           bfd-profile: fabric
@@ -3648,6 +3656,7 @@
         enabled: true
         neighbor-address: 172.30.128.8
         peer-as: 65100
+        ttl-security-hops: 1
       enable-bfd:
         config:
           bfd-profile: fabric
@@ -3679,10 +3688,10 @@
             enabled: true
       config:
         description: Fabric spine-01 loopback (spine-link)
-        disable-ebgp-connected-route-check: true
         enabled: true
         neighbor-address: 172.30.8.0
         peer-as: 65100
+        ttl-security-hops: 1
       neighbor-address: 172.30.8.0
       transport:
         config:
@@ -3713,10 +3722,10 @@
             enabled: true
       config:
         description: Fabric spine-02 loopback (spine-link)
-        disable-ebgp-connected-route-check: true
         enabled: true
         neighbor-address: 172.30.8.1
         peer-as: 65100
+        ttl-security-hops: 1
       neighbor-address: 172.30.8.1
       transport:
         config:
