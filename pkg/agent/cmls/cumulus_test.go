@@ -542,6 +542,18 @@ func TestBuildConfigErrors(t *testing.T) {
 			err: "external ext-01: no VNI",
 		},
 		{
+			name:    "vx-ext-no-irb-vlan",
+			profile: &switchprofile.CumulusVX,
+			port:    "E1/1",
+			mutate: func(agent *agentapi.Agent) {
+				withExtAttachments(map[string]vpcapi.ExternalAttachmentSpec{
+					"leaf-01--ext-01": {Connection: "leaf-01--external", External: "ext-01"},
+				})(agent)
+				delete(agent.Spec.Catalog.IRBVLANs, "ext@ext-01")
+			},
+			err: "external ext-01: no IRB VLAN",
+		},
+		{
 			name:    "vx-ext-attach-invalid-ip",
 			profile: &switchprofile.CumulusVX,
 			port:    "E1/1",
@@ -925,6 +937,13 @@ func TestBuildConfigErrors(t *testing.T) {
 			err:     "vpc vpc-01: no VNI",
 		},
 		{
+			name:    "vx-vpc-no-irb-vlan",
+			profile: &switchprofile.CumulusVX,
+			port:    "E1/1",
+			mutate:  func(agent *agentapi.Agent) { delete(agent.Spec.Catalog.IRBVLANs, "vpc-01") },
+			err:     "vpc vpc-01: no IRB VLAN",
+		},
+		{
 			name:    "vx-vpc-vni-not-multiple-of-100",
 			profile: &switchprofile.CumulusVX,
 			port:    "E1/1",
@@ -989,6 +1008,7 @@ func TestBuildConfigErrors(t *testing.T) {
 					Catalog: agentapi.CatalogSpec{
 						VPCVNIs:       map[string]uint32{"vpc-01": 100, "vpc-02": 200},
 						VPCSubnetVNIs: map[string]map[string]uint32{"vpc-01": {"default": 101}, "vpc-02": {"default": 201}},
+						IRBVLANs:      map[string]uint16{"vpc-01": 3001, "vpc-02": 3002},
 					},
 				},
 			}
@@ -1094,6 +1114,7 @@ func withExtAttachments(attaches map[string]vpcapi.ExternalAttachmentSpec) func(
 			Static:        &vpcapi.ExternalStaticSpec{Prefixes: []string{"0.0.0.0/0"}},
 		}}
 		agent.Spec.Catalog.VPCVNIs["ext@ext-01"] = 300
+		agent.Spec.Catalog.IRBVLANs["ext@ext-01"] = 3000
 		agent.Spec.Config.BaseVPCCommunity = testBaseVPCCommunity
 		agent.Spec.IPv4Namespaces = map[string]vpcapi.IPv4NamespaceSpec{"default": {Subnets: []string{"10.0.0.0/16"}}}
 		agent.Spec.ExternalAttachments = attaches
