@@ -1277,6 +1277,13 @@
         type: svi
         vlan: 1003
         vrf: vpc-vpc-03
+      vlan3000_l3:
+        acl:
+          ipns-egress--default:
+            inbound: {}
+        base-interface: br_l3vni
+        type: svi
+        vlan: 3000
     bridge:
       domain:
         br_default:
@@ -1754,6 +1761,7 @@
       vpc-vpc-01:
         evpn:
           state: enabled
+          vlan: 3002
           vni:
             '300': {}
         router:
@@ -1788,6 +1796,7 @@
       vpc-vpc-02:
         evpn:
           state: enabled
+          vlan: 3003
           vni:
             '400': {}
         router:
@@ -1811,6 +1820,7 @@
       vpc-vpc-03:
         evpn:
           state: enabled
+          vlan: 3004
           vni:
             '500': {}
         router:
@@ -1843,6 +1853,7 @@
       ext-ext-snp-02:
         evpn:
           state: enabled
+          vlan: 3000
           vni:
             '100': {}
         router:

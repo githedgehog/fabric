@@ -127,6 +127,7 @@ type VPC struct {
 	Name        string
 	VRF         string
 	VNI         uint32
+	IRBVLAN     uint16
 	Subnets     map[uint32]string // subnet VNI % 100 -> subnet, as NVUE only allows a single prefix per rule
 	RouteSumm   []string
 	Peers       []VPCPeer
@@ -184,6 +185,7 @@ type External struct {
 	Name              string
 	VRF               string
 	VNI               uint32
+	IRBVLAN           uint16
 	Static            bool
 	Routes            map[string][]string
 	Neighbors         []*ExternalNeighbor
@@ -923,10 +925,17 @@ func buildConfig(agent *agentapi.Agent) (*bytes.Buffer, error) {
 			slices.Sort(routes[prefix.String()])
 		}
 
+		// the L3VNI VLAN is pinned so the external SVIs have a known name, and VRFs never collide with them
+		irbVLAN := agent.Spec.Catalog.IRBVLANs[vpcName]
+		if irbVLAN == 0 {
+			return nil, fmt.Errorf("vpc %s: no IRB VLAN", vpcName) //nolint:err113
+		}
+
 		vpcs = append(vpcs, VPC{
 			Name:        vpcName,
 			VRF:         vpcVRF(vpcName),
 			VNI:         vpcVNIs[vpcName],
+			IRBVLAN:     irbVLAN,
 			Subnets:     subnets,
 			RouteSumm:   routeSumm[vpcName],
 			Peers:       slices.SortedFunc(slices.Values(peers[vpcName]), func(a, b VPCPeer) int { return cmp.Compare(a.Name, b.Name) }),
@@ -964,7 +973,14 @@ func buildConfig(agent *agentapi.Agent) (*bytes.Buffer, error) {
 			if vni == 0 {
 				return nil, fmt.Errorf("external %s: no VNI", attach.External) //nolint:err113
 			}
-			ext = &External{Name: attach.External, VRF: extVRF(attach.External), VNI: vni, Routes: map[string][]string{}}
+			irbVLAN := agent.Spec.Catalog.IRBVLANs[librarian.ReqForExt(attach.External)]
+			if irbVLAN == 0 {
+				return nil, fmt.Errorf("external %s: no IRB VLAN", attach.External) //nolint:err113
+			}
+			ext = &External{
+				Name: attach.External, VRF: extVRF(attach.External), VNI: vni, IRBVLAN: irbVLAN,
+				IPv4Namespace: extSpec.IPv4Namespace, Routes: map[string][]string{},
+			}
 			externals[attach.External] = ext
 		}
 
@@ -1206,7 +1222,10 @@ func buildConfig(agent *agentapi.Agent) (*bytes.Buffer, error) {
 		}
 	}
 
-	// the traffic from the fabric to the IPv4 namespace subnets mustn't leave through an external
+	// the traffic from the fabric to the IPv4 namespace subnets mustn't leave through an external, nor come back from
+	// another border leaf over the external VNI: when the local session is down, the VPCs can pick the leaked EVPN path
+	// of the external VRF, and the other border leaf would route it to any VPC leaked into its external VRF. Matching only
+	// the destination also covers the sources SNATed by the gateway.
 	for _, nsName := range slices.Sorted(maps.Keys(egressNamespaces)) {
 		ns, ok := agent.Spec.IPv4Namespaces[nsName]
 		if !ok {
@@ -2047,7 +2066,6 @@ func externalBGPPolicy(agent *agentapi.Agent, ext *External, extSpec vpcapi.Exte
 		return fmt.Errorf("external %s: ipv4 namespace %s not found", ext.Name, extSpec.IPv4Namespace) //nolint:err113
 	}
 
-	ext.IPv4Namespace = extSpec.IPv4Namespace
 	ext.InboundCommunity = extSpec.InboundCommunity
 	ext.OutboundCommunity = extSpec.OutboundCommunity
 	// the inbound community stays on the routes, as the import of the external routes into the VPCs matches it
