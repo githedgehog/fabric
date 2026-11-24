@@ -53,6 +53,9 @@ resources:
 - gateway_gatewaygroup_admin_role.yaml
 - gateway_gatewaygroup_editor_role.yaml
 - gateway_gatewaygroup_viewer_role.yaml
+- gateway_gatewayloadbalancer_admin_role.yaml
+- gateway_gatewayloadbalancer_editor_role.yaml
+- gateway_gatewayloadbalancer_viewer_role.yaml
 - gateway_gateway_admin_role.yaml
 - gateway_gateway_editor_role.yaml
 - gateway_gateway_viewer_role.yaml

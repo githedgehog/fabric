@@ -37,6 +37,7 @@ resources:
   - bases/gateway.githedgehog.com_gateways.yaml
   - bases/gateway.githedgehog.com_gatewaygroups.yaml
   - bases/gateway.githedgehog.com_gatewaypeerings.yaml
+  - bases/gateway.githedgehog.com_gatewayloadbalancers.yaml
   - bases/gateway.githedgehog.com_vpcinfos.yaml
   - bases/gwint.githedgehog.com_gatewayagents.yaml
   - bases/fcint.githedgehog.com_fabriccontrollers.yaml

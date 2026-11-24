@@ -497,6 +497,13 @@ spec:
                                   type: object
                               type: object
                             type: array
+                          listeners:
+                            description: |-
+                              Listeners of a load-balancer member ("lb.<name>") the peer may reach, all of them if empty;
+                              only valid on a load-balancer member
+                            items:
+                              type: string
+                            type: array
                         type: object
                       description: Peerings is a map of peering entries for each VPC
                         participating in the peering (keyed by VPC name)

@@ -158,6 +158,11 @@ func TestVPCValidation(t *testing.T) {
 			err:  true,
 		},
 		{
+			name: "name starts with lb.",
+			vpc:  vpcGen("lb.foo"),
+			err:  true,
+		},
+		{
 			name: "no subnets",
 			vpc: vpcGen("vpc-01", func(vpc *v1beta1.VPC) {
 				vpc.Spec.Subnets = map[string]*v1beta1.VPCSubnet{}

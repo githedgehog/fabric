@@ -6,6 +6,7 @@ package v1alpha1
 import (
 	"context"
 	"fmt"
+	"net/netip"
 
 	"go.githedgehog.com/fabric/api/meta"
 	wiringapi "go.githedgehog.com/fabric/api/wiring/v1beta1"
@@ -33,6 +34,14 @@ type GatewayGroupTopology struct {
 type GatewayGroupSpec struct {
 	// Topology is where the GatewayGroup sits in the fabric topology
 	Topology GatewayGroupTopology `json:"topology,omitempty"`
+	// LoadBalancer holds the settings of the group's load balancers, required before one can use the group
+	LoadBalancer *GatewayGroupLoadBalancer `json:"loadBalancer,omitempty"`
+}
+
+// GatewayGroupLoadBalancer holds the settings of the group's load balancers
+type GatewayGroupLoadBalancer struct {
+	// ProbeCIDRs are the blocks health-probe sources are allocated from, one per (gateway, backend VPC)
+	ProbeCIDRs []string `json:"probeCIDRs,omitempty"`
 }
 
 // GatewayGroupStatus defines the observed state of GatewayGroup.
@@ -100,6 +109,39 @@ func (gg *GatewayGroup) Default() {
 	wiringapi.SetTopologyAnnotation(gg, gg.Spec.Topology.Fabric, gg.Spec.Topology.Domain)
 }
 
+// validateLoadBalancer checks the probe CIDRs on their own; the checks against VPCs and VIPs are done by the webhook
+func (gg *GatewayGroup) validateLoadBalancer() error {
+	lb := gg.Spec.LoadBalancer
+	if lb == nil {
+		return nil
+	}
+	if len(lb.ProbeCIDRs) == 0 {
+		return fmt.Errorf("loadBalancer.probeCIDRs must not be empty") //nolint:err113
+	}
+
+	prefixes := []netip.Prefix{}
+	for _, cidr := range lb.ProbeCIDRs {
+		prefix, err := netip.ParsePrefix(cidr)
+		if err != nil {
+			return fmt.Errorf("invalid loadBalancer probe CIDR %s: %w", cidr, err)
+		}
+		if !prefix.Addr().Is4() {
+			return fmt.Errorf("loadBalancer probe CIDR %s is not IPv4", cidr) //nolint:err113
+		}
+		if prefix.Masked() != prefix {
+			return fmt.Errorf("loadBalancer probe CIDR %s has host bits set", cidr) //nolint:err113
+		}
+		for _, other := range prefixes {
+			if other.Overlaps(prefix) {
+				return fmt.Errorf("loadBalancer probe CIDRs %s and %s overlap", other, prefix) //nolint:err113
+			}
+		}
+		prefixes = append(prefixes, prefix)
+	}
+
+	return nil
+}
+
 func (gg *GatewayGroup) Validate(ctx context.Context, kube kclient.Reader, fabricCfg *meta.FabricConfig) error {
 	if fabricCfg != nil && !fabricCfg.EnableGateway {
 		return fmt.Errorf("gateway support is not enabled") //nolint:err113
@@ -113,6 +155,9 @@ func (gg *GatewayGroup) Validate(ctx context.Context, kube kclient.Reader, fabri
 	}
 	if gg.Spec.Topology.Domain == "" {
 		return fmt.Errorf("invalid gateway group: topology.domain is required") //nolint:err113
+	}
+	if err := gg.validateLoadBalancer(); err != nil {
+		return fmt.Errorf("invalid gateway group: %w", err)
 	}
 
 	if fabricCfg != nil && kube != nil {

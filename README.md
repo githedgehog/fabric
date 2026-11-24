@@ -43,7 +43,7 @@ them as public API: a change here ripples outward. Run `just gen` after editing 
 | `wiring/v1beta1` | Physical layer: `Switch`, `Server`, `Connection`, `SwitchGroup`, `SwitchProfile`, `ServerProfile`, `VLANNamespace` |
 | `vpc/v1beta1` | Overlay: `VPC`, `VPCAttachment`, `VPCPeering`, `External`, `ExternalAttachment`, `ExternalPeering`, `IPv4Namespace` |
 | `agent/v1beta1` | `Agent` (the per-switch desired state, written by the controller, read by the agent) and `Catalog` (allocated IDs: VNIs, ASNs, per-switch identifiers) |
-| `gateway/v1alpha1` | Gateway-side API: `Gateway`, `GatewayGroup`, `GatewayPeering`, `VPCInfo` |
+| `gateway/v1alpha1` | Gateway-side API: `Gateway`, `GatewayGroup`, `GatewayPeering`, `GatewayLoadBalancer`, `VPCInfo` |
 | `gwint/v1alpha1` | `GatewayAgent` — the gateway's equivalent of `Agent` |
 | `dhcp/v1beta1` | `DHCPSubnet`, consumed by `fabric-dhcpd` |
 | `meta` | Shared types and constants, including `FabricConfig` (the knobs the controller and agent both read) |

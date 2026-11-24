@@ -53,6 +53,17 @@ spec:
           spec:
             description: GatewayGroupSpec defines the desired state of GatewayGroup
             properties:
+              loadBalancer:
+                description: LoadBalancer holds the settings of the group's load balancers,
+                  required before one can use the group
+                properties:
+                  probeCIDRs:
+                    description: ProbeCIDRs are the blocks health-probe sources are
+                      allocated from, one per (gateway, backend VPC)
+                    items:
+                      type: string
+                    type: array
+                type: object
               topology:
                 description: Topology is where the GatewayGroup sits in the fabric
                   topology

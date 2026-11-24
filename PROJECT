@@ -249,6 +249,14 @@ resources:
 - api:
     crdVersion: v1
     namespaced: true
+  domain: githedgehog.com
+  group: gateway
+  kind: GatewayLoadBalancer
+  path: go.githedgehog.com/fabric/api/gateway/v1alpha1
+  version: v1alpha1
+- api:
+    crdVersion: v1
+    namespaced: true
   controller: true
   domain: githedgehog.com
   group: gateway

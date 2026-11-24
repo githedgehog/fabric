@@ -218,6 +218,9 @@ type PeeringEntryExpose struct {
 
 type PeeringEntry struct {
 	Expose []PeeringEntryExpose `json:"expose,omitempty"`
+	// Listeners of a load-balancer member ("lb.<name>") the peer may reach, all of them if empty;
+	// only valid on a load-balancer member
+	Listeners []string `json:"listeners,omitempty"`
 }
 
 type PeeringEntryIP struct {
@@ -375,8 +378,15 @@ func (p *GatewayPeering) Validate(ctx context.Context, kube kclient.Reader, fabr
 		return fmt.Errorf("peering must have exactly 2 VPCs, got %d", len(vpcs)) //nolint:err113
 	}
 	for name, vpc := range p.Spec.Peering {
+		// TODO remove once load-balancer members are supported by the webhook and the gateway agent
+		if strings.HasPrefix(name, LoadBalancerPeerPrefix) {
+			return fmt.Errorf("load-balancer peering member %s is not supported yet", name) //nolint:err113
+		}
 		if vpc == nil {
 			continue
+		}
+		if len(vpc.Listeners) > 0 {
+			return fmt.Errorf("listeners are only allowed on a load-balancer member, not on %s", name) //nolint:err113
 		}
 		for _, expose := range vpc.Expose {
 			if expose.DefaultDestination && (len(expose.IPs) > 0 || len(expose.As) > 0 || expose.NAT != nil) {

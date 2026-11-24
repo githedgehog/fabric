@@ -1001,6 +1001,7 @@ Package v1alpha1 contains API Schema definitions for the gateway v1alpha1 API gr
 ### Resource Types
 - [Gateway](#gateway)
 - [GatewayGroup](#gatewaygroup)
+- [GatewayLoadBalancer](#gatewayloadbalancer)
 - [GatewayPeering](#gatewaypeering)
 - [VPCInfo](#vpcinfo)
 
@@ -1151,6 +1152,22 @@ GatewayGroup is the Schema for the gatewaygroups API
 | `status` _[GatewayGroupStatus](#gatewaygroupstatus)_ |  |  |  |
 
 
+#### GatewayGroupLoadBalancer
+
+
+
+GatewayGroupLoadBalancer holds the settings of the group's load balancers
+
+
+
+_Appears in:_
+- [GatewayGroupSpec](#gatewaygroupspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `probeCIDRs` _string array_ | ProbeCIDRs are the blocks health-probe sources are allocated from, one per (gateway, backend VPC) |  |  |
+
+
 #### GatewayGroupMembership
 
 
@@ -1182,6 +1199,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `topology` _[GatewayGroupTopology](#gatewaygrouptopology)_ | Topology is where the GatewayGroup sits in the fabric topology |  |  |
+| `loadBalancer` _[GatewayGroupLoadBalancer](#gatewaygrouploadbalancer)_ | LoadBalancer holds the settings of the group's load balancers, required before one can use the group |  |  |
 
 
 #### GatewayGroupStatus
@@ -1231,6 +1249,78 @@ _Appears in:_
 | `kernel` _string_ | Kernel is the kernel name of the interface to use (kernel driver only, ignored for dpdk driver or if it's the same<br />as the interface name), e.g. enp2s1 |  |  |
 | `ips` _string array_ | IPs is the list of IP address to assign to the interface |  |  |
 | `mtu` _integer_ | MTU for the interface |  |  |
+
+
+#### GatewayLoadBalancer
+
+
+
+GatewayLoadBalancer is a VIP balanced by the gateways across backends in VPCs, reached through a GatewayPeering with
+it as a "lb.<name>" member
+
+
+
+
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `apiVersion` _string_ | `gateway.githedgehog.com/v1alpha1` | | |
+| `kind` _string_ | `GatewayLoadBalancer` | | |
+| `metadata` _[ObjectMeta](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#objectmeta-v1-meta)_ | Refer to Kubernetes API documentation for fields of `metadata`. |  |  |
+| `spec` _[GatewayLoadBalancerSpec](#gatewayloadbalancerspec)_ |  |  |  |
+| `status` _[GatewayLoadBalancerStatus](#gatewayloadbalancerstatus)_ |  |  |  |
+
+
+#### GatewayLoadBalancerSpec
+
+
+
+GatewayLoadBalancerSpec defines the desired state of GatewayLoadBalancer
+
+
+
+_Appears in:_
+- [GatewayLoadBalancer](#gatewayloadbalancer)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `topology` _[GatewayLoadBalancerTopology](#gatewayloadbalancertopology)_ | Topology is where the load balancer sits in the fabric topology |  |  |
+| `gatewayGroup` _string_ | GatewayGroup is the group that serves this load balancer (if not specified, "default" is used) |  |  |
+| `ipv4Namespace` _string_ | IPv4Namespace the load balancer and its backend VPCs belong to; the VIP is unique in it<br />(if not specified, "default" is used) |  |  |
+| `vip` _string_ | VIP is the address the load balancer listens on |  |  |
+| `listeners` _[LoadBalancerListener](#loadbalancerlistener) array_ | Listeners are the ports on the VIP |  |  |
+| `type` _[LoadBalancerType](#loadbalancertype)_ | Type selects the forwarding kind, exactly one member is set (packet if none is) |  |  |
+| `method` _[LoadBalancerMethod](#loadbalancermethod)_ | Method selects the balancing method, exactly one member is set (roundRobin if none is) |  |  |
+| `probe` _[LoadBalancerProbe](#loadbalancerprobe)_ | Probe configures health probing of every backend of every listener |  |  |
+
+
+#### GatewayLoadBalancerStatus
+
+
+
+GatewayLoadBalancerStatus defines the observed state of GatewayLoadBalancer
+
+
+
+_Appears in:_
+- [GatewayLoadBalancer](#gatewayloadbalancer)
+
+
+
+#### GatewayLoadBalancerTopology
+
+
+
+GatewayLoadBalancerTopology is where a GatewayLoadBalancer sits in the fabric topology
+
+
+
+_Appears in:_
+- [GatewayLoadBalancerSpec](#gatewayloadbalancerspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `fabric` _string_ | Fabric is the name of the Fabric this load balancer belongs to (if not specified, "default" is used) |  |  |
 
 
 #### GatewayLogLevel
@@ -1399,6 +1489,298 @@ _Appears in:_
 | `domain` _string_ | Domain is the Fabric domain (spine layer) this Gateway is cabled into (if not specified, "default" is used).<br />It is immutable |  |  |
 
 
+#### LoadBalancerBackend
+
+
+
+LoadBalancerBackend is one real server of a listener
+
+
+
+_Appears in:_
+- [LoadBalancerListener](#loadbalancerlistener)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `vpc` _string_ | VPC the backend lives in, it has to be in the load balancer's IPv4Namespace |  |  |
+| `ip` _string_ | IP of the backend, in one of the VPC's subnets |  |  |
+| `port` _integer_ | Port of the backend |  |  |
+| `probe` _[LoadBalancerBackendProbe](#loadbalancerbackendprobe)_ | Probe overrides where this backend is probed, for a service with a separate health endpoint |  |  |
+| `weight` _integer_ | Weight is reserved for the weighted method |  |  |
+| `params` _[LoadBalancerBackendParams](#loadbalancerbackendparams)_ | Params is reserved for per-backend parameters |  |  |
+
+
+#### LoadBalancerBackendParams
+
+
+
+LoadBalancerBackendParams is reserved
+
+
+
+_Appears in:_
+- [LoadBalancerBackend](#loadbalancerbackend)
+
+
+
+#### LoadBalancerBackendProbe
+
+
+
+LoadBalancerBackendProbe is the probe target of one backend, every field defaults to the load balancer's probe and
+the backend's own address
+
+
+
+_Appears in:_
+- [LoadBalancerBackend](#loadbalancerbackend)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `ip` _string_ | IP to probe, in the backend's VPC (the backend's IP if not specified) |  |  |
+| `port` _integer_ | Port to probe (the probe kind's port, then the backend's port, if not specified), not used by icmp |  |  |
+| `http` _[LoadBalancerHTTPProbeTarget](#loadbalancerhttpprobetarget)_ | HTTP overrides the path and host of an http probe for this backend |  |  |
+
+
+#### LoadBalancerHTTPProbe
+
+
+
+LoadBalancerHTTPProbe is healthy when a GET is answered with an expected status
+
+
+
+_Appears in:_
+- [LoadBalancerProbe](#loadbalancerprobe)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `port` _integer_ | Port to connect to (the backend's port if not specified) |  |  |
+| `path` _string_ | Path to request ("/" if not specified) |  |  |
+| `host` _string_ | Host header (the probed address if not specified) |  |  |
+| `expectStatus` _integer array_ | ExpectStatus lists the healthy status codes (any 2xx or 3xx if not specified) |  |  |
+
+
+#### LoadBalancerHTTPProbeTarget
+
+
+
+
+
+
+
+_Appears in:_
+- [LoadBalancerBackendProbe](#loadbalancerbackendprobe)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `path` _string_ |  |  |  |
+| `host` _string_ |  |  |  |
+
+
+#### LoadBalancerICMPProbe
+
+
+
+LoadBalancerICMPProbe is healthy when an echo request is answered, it proves the host is up, not the service
+
+
+
+_Appears in:_
+- [LoadBalancerProbe](#loadbalancerprobe)
+
+
+
+#### LoadBalancerListener
+
+
+
+LoadBalancerListener is one port on the VIP and the backends it balances across
+
+
+
+_Appears in:_
+- [GatewayLoadBalancerSpec](#gatewayloadbalancerspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `name` _string_ | Name identifies the listener in GatewayPeering members, unique within the load balancer |  |  |
+| `port` _integer_ | Port on the VIP, (protocol, port) is unique within the load balancer |  |  |
+| `protocol` _[LoadBalancerProtocol](#loadbalancerprotocol)_ | Protocol selects the L4 protocol, exactly one member is set |  |  |
+| `backends` _[LoadBalancerBackend](#loadbalancerbackend) array_ | Backends are the real servers |  |  |
+
+
+#### LoadBalancerMethod
+
+
+
+LoadBalancerMethod selects how a backend is picked for a new connection
+
+
+
+_Appears in:_
+- [GatewayLoadBalancerSpec](#gatewayloadbalancerspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `roundRobin` _[LoadBalancerRoundRobin](#loadbalancerroundrobin)_ |  |  |  |
+| `weighted` _[LoadBalancerWeighted](#loadbalancerweighted)_ | Weighted is reserved and not supported yet |  |  |
+
+
+#### LoadBalancerPacket
+
+
+
+LoadBalancerPacket has no parameters yet
+
+
+
+_Appears in:_
+- [LoadBalancerType](#loadbalancertype)
+
+
+
+#### LoadBalancerProbe
+
+
+
+LoadBalancerProbe is the health probing of backends: a probe kind, at most one member set (tcp if none is), and timing
+
+
+
+_Appears in:_
+- [GatewayLoadBalancerSpec](#gatewayloadbalancerspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `tcp` _[LoadBalancerTCPProbe](#loadbalancertcpprobe)_ |  |  |  |
+| `icmp` _[LoadBalancerICMPProbe](#loadbalancericmpprobe)_ |  |  |  |
+| `http` _[LoadBalancerHTTPProbe](#loadbalancerhttpprobe)_ | HTTP is reserved and not supported yet |  |  |
+| `initialDelaySeconds` _integer_ | InitialDelaySeconds before the first probe (0 if not specified) |  |  |
+| `periodSeconds` _integer_ | PeriodSeconds between probes (5 if not specified) |  |  |
+| `timeoutSeconds` _integer_ | TimeoutSeconds after which a probe fails (2 if not specified) |  |  |
+| `successThreshold` _integer_ | SuccessThreshold is the number of passed probes after which a backend is healthy (1 if not specified) |  |  |
+| `failureThreshold` _integer_ | FailureThreshold is the number of failed probes after which a backend is unhealthy (3 if not specified) |  |  |
+
+
+#### LoadBalancerProtocol
+
+
+
+LoadBalancerProtocol selects the L4 protocol of a listener
+
+
+
+_Appears in:_
+- [LoadBalancerListener](#loadbalancerlistener)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `tcp` _[LoadBalancerTCP](#loadbalancertcp)_ |  |  |  |
+| `udp` _[LoadBalancerUDP](#loadbalancerudp)_ | UDP is reserved and not supported yet |  |  |
+
+
+#### LoadBalancerProxy
+
+
+
+LoadBalancerProxy is reserved
+
+
+
+_Appears in:_
+- [LoadBalancerType](#loadbalancertype)
+
+
+
+#### LoadBalancerRoundRobin
+
+
+
+
+
+
+
+_Appears in:_
+- [LoadBalancerMethod](#loadbalancermethod)
+
+
+
+#### LoadBalancerTCP
+
+
+
+
+
+
+
+_Appears in:_
+- [LoadBalancerProtocol](#loadbalancerprotocol)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `idleTimeout` _[Duration](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#duration-v1-meta)_ | IdleTimeout after which established connections are removed from the connection table (2m if not specified) |  |  |
+
+
+#### LoadBalancerTCPProbe
+
+
+
+LoadBalancerTCPProbe is healthy when a connection opens
+
+
+
+_Appears in:_
+- [LoadBalancerProbe](#loadbalancerprobe)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `port` _integer_ | Port to connect to (the backend's port if not specified) |  |  |
+
+
+#### LoadBalancerType
+
+
+
+LoadBalancerType selects how traffic is forwarded to backends
+
+
+
+_Appears in:_
+- [GatewayLoadBalancerSpec](#gatewayloadbalancerspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `packet` _[LoadBalancerPacket](#loadbalancerpacket)_ | Packet translates the destination only |  |  |
+| `proxy` _[LoadBalancerProxy](#loadbalancerproxy)_ | Proxy is reserved and not supported yet |  |  |
+
+
+#### LoadBalancerUDP
+
+
+
+LoadBalancerUDP is reserved
+
+
+
+_Appears in:_
+- [LoadBalancerProtocol](#loadbalancerprotocol)
+
+
+
+#### LoadBalancerWeighted
+
+
+
+LoadBalancerWeighted is reserved
+
+
+
+_Appears in:_
+- [LoadBalancerMethod](#loadbalancermethod)
+
+
+
 #### PeeringACL
 
 
@@ -1529,6 +1911,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `expose` _[PeeringEntryExpose](#peeringentryexpose) array_ |  |  |  |
+| `listeners` _string array_ | Listeners of a load-balancer member ("lb.<name>") the peer may reach, all of them if empty;<br />only valid on a load-balancer member |  |  |
 
 
 #### PeeringEntryAs
