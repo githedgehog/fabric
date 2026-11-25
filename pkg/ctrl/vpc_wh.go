@@ -66,6 +66,11 @@ func (w *VPCWebhook) ValidateCreate(ctx context.Context, vpc *vpcapi.VPC) (admis
 	if err != nil {
 		return warns, errors.Wrapf(err, "failed to validate vpc")
 	}
+	if w.Cfg != nil && w.Cfg.EnableGateway {
+		if err := checkVPCForLoadBalancers(ctx, w.KubeClient, vpc); err != nil {
+			return warns, errors.Wrapf(err, "failed to validate vpc")
+		}
+	}
 
 	return warns, nil
 }
@@ -82,6 +87,11 @@ func (w *VPCWebhook) ValidateUpdate(ctx context.Context, oldVPC *vpcapi.VPC, new
 	warns, err := newVPC.Validate(ctx, w.KubeClient, w.Cfg)
 	if err != nil {
 		return warns, errors.Wrapf(err, "failed to validate vpc")
+	}
+	if w.Cfg != nil && w.Cfg.EnableGateway {
+		if err := checkVPCForLoadBalancers(ctx, w.KubeClient, newVPC); err != nil {
+			return warns, errors.Wrapf(err, "failed to validate vpc")
+		}
 	}
 
 	// TODO check that you can only add subnets, or edit/remove unused ones
@@ -139,6 +149,12 @@ func (w *VPCWebhook) ValidateDelete(ctx context.Context, vpc *vpcapi.VPC) (admis
 	}
 	if len(staticExts.Items) > 0 {
 		return nil, errors.Errorf("VPC has static external connections (using withingVPC option)")
+	}
+
+	if w.Cfg != nil && w.Cfg.EnableGateway {
+		if err := checkVPCDeleteForLoadBalancers(ctx, w.Client, vpc); err != nil {
+			return nil, err
+		}
 	}
 
 	return nil, nil

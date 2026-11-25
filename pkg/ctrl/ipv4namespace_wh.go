@@ -132,6 +132,12 @@ func (w *IPv4NamespaceWebhook) ValidateUpdate(ctx context.Context, oldNs *vpcapi
 		}
 	}
 
+	if w.Cfg != nil && w.Cfg.EnableGateway {
+		if err := checkIPv4NamespaceForLoadBalancers(ctx, w.Client, newNs); err != nil {
+			return nil, err
+		}
+	}
+
 	return nil, nil
 }
 
@@ -154,6 +160,12 @@ func (w *IPv4NamespaceWebhook) ValidateDelete(ctx context.Context, ns *vpcapi.IP
 	}
 	if len(externals.Items) > 0 {
 		return nil, errors.Errorf("IPv4Namespace has externals")
+	}
+
+	if w.Cfg != nil && w.Cfg.EnableGateway {
+		if err := checkIPv4NamespaceDeleteForLoadBalancers(ctx, w.Client, ns); err != nil {
+			return nil, err
+		}
 	}
 
 	return nil, nil

@@ -110,7 +110,7 @@ func (gg *GatewayGroup) Default() {
 }
 
 // validateLoadBalancer checks the probe CIDRs on their own; the checks against VPCs and VIPs are done by the webhook
-func (gg *GatewayGroup) validateLoadBalancer() error {
+func (gg *GatewayGroup) validateLoadBalancer(fabricCfg *meta.FabricConfig) error {
 	lb := gg.Spec.LoadBalancer
 	if lb == nil {
 		return nil
@@ -136,6 +136,13 @@ func (gg *GatewayGroup) validateLoadBalancer() error {
 				return fmt.Errorf("loadBalancer probe CIDRs %s and %s overlap", other, prefix) //nolint:err113
 			}
 		}
+		if fabricCfg != nil {
+			for _, reserved := range fabricCfg.ParsedReservedSubnets() {
+				if reserved.Overlaps(prefix) {
+					return fmt.Errorf("loadBalancer probe CIDR %s overlaps reserved subnet %s", prefix, reserved) //nolint:err113
+				}
+			}
+		}
 		prefixes = append(prefixes, prefix)
 	}
 
@@ -156,7 +163,7 @@ func (gg *GatewayGroup) Validate(ctx context.Context, kube kclient.Reader, fabri
 	if gg.Spec.Topology.Domain == "" {
 		return fmt.Errorf("invalid gateway group: topology.domain is required") //nolint:err113
 	}
-	if err := gg.validateLoadBalancer(); err != nil {
+	if err := gg.validateLoadBalancer(fabricCfg); err != nil {
 		return fmt.Errorf("invalid gateway group: %w", err)
 	}
 

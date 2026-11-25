@@ -66,11 +66,12 @@ var refreshKinds = []refreshKind{
 	{"Gateway", func() kclient.ObjectList { return &gwapi.GatewayList{} }},
 	{"VPCInfo", func() kclient.ObjectList { return &gwapi.VPCInfoList{} }},
 	{"GatewayPeering", func() kclient.ObjectList { return &gwapi.GatewayPeeringList{} }},
+	{"GatewayLoadBalancer", func() kclient.ObjectList { return &gwapi.GatewayLoadBalancerList{} }},
 }
 
 // +kubebuilder:rbac:groups=wiring.githedgehog.com,resources=fabrics;switchprofiles;vlannamespaces;switchgroups;switches;servers;connections,verbs=get;list;watch;update
 // +kubebuilder:rbac:groups=vpc.githedgehog.com,resources=ipv4namespaces;vpcs;vpcattachments;vpcpeerings;externals;externalattachments;externalpeerings,verbs=get;list;watch;update
-// +kubebuilder:rbac:groups=gateway.githedgehog.com,resources=gatewaygroups;gateways;vpcinfos;gatewaypeerings,verbs=get;list;watch;update
+// +kubebuilder:rbac:groups=gateway.githedgehog.com,resources=gatewaygroups;gateways;vpcinfos;gatewaypeerings;gatewayloadbalancers,verbs=get;list;watch;update
 
 type refreshKind struct {
 	kind    string

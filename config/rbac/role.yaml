@@ -118,6 +118,7 @@ rules:
   - gateway.githedgehog.com
   resources:
   - gatewaygroups
+  - gatewayloadbalancers
   - gatewaypeerings
   verbs:
   - get

@@ -60,9 +60,11 @@ func (w *GatewayGroupWebhook) ValidateUpdate(ctx context.Context, oldGwGr *gwapi
 		return nil, fmt.Errorf("topology.domain is immutable") //nolint:err113
 	}
 
-	// TODO validate diff between oldObj and newObj if needed
+	if err := newGwGr.Validate(ctx, w.Reader, w.cfg); err != nil {
+		return nil, err //nolint:wrapcheck
+	}
 
-	return nil, newGwGr.Validate(ctx, w.Reader, w.cfg) //nolint:wrapcheck
+	return nil, checkGatewayGroupForLoadBalancers(ctx, w.Reader, newGwGr)
 }
 
 // ValidateDelete refuses deleting a group that's still in use: its gateways would fail validation on any update and
@@ -95,6 +97,14 @@ func (w *GatewayGroupWebhook) ValidateDelete(ctx context.Context, gwGr *gwapi.Ga
 		if peering.Spec.GatewayGroup == gwGr.Name {
 			return nil, fmt.Errorf("gateway group is used by peering %s", peering.Name) //nolint:err113
 		}
+	}
+
+	lbs, err := groupLoadBalancers(ctx, w.Reader, gwGr)
+	if err != nil {
+		return nil, err
+	}
+	if len(lbs) > 0 {
+		return nil, fmt.Errorf("gateway group is used by load balancer %s", lbs[0].Name) //nolint:err113
 	}
 
 	return nil, nil

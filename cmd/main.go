@@ -326,6 +326,9 @@ func run(ctx context.Context) error {
 	if err := ctrl.SetupGatewayPeeringWebhookWith(mgr, cfg, gwValid, lock); err != nil {
 		return fmt.Errorf("setting up gateway peering webhook: %w", err)
 	}
+	if err := ctrl.SetupGatewayLoadBalancerWebhookWith(mgr, cfg, lock); err != nil {
+		return fmt.Errorf("setting up gateway load balancer webhook: %w", err)
+	}
 	if err := ctrl.SetupVPCInfoWebhookWith(mgr, cfg, lock); err != nil {
 		return fmt.Errorf("setting up vpc info webhook: %w", err)
 	}

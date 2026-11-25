@@ -152,6 +152,27 @@ webhooks:
     service:
       name: webhook-service
       namespace: system
+      path: /mutate-gateway-githedgehog-com-v1alpha1-gatewayloadbalancer
+  failurePolicy: Fail
+  name: mgatewayloadbalancer.kb.io
+  rules:
+  - apiGroups:
+    - gateway.githedgehog.com
+    apiVersions:
+    - v1alpha1
+    operations:
+    - CREATE
+    - UPDATE
+    - DELETE
+    resources:
+    - gatewayloadbalancers
+  sideEffects: None
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: webhook-service
+      namespace: system
       path: /mutate-gateway-githedgehog-com-v1alpha1-gatewaypeering
   failurePolicy: Fail
   name: mgatewaypeering.kb.io
@@ -520,6 +541,27 @@ webhooks:
     - DELETE
     resources:
     - gatewaygroups
+  sideEffects: None
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: webhook-service
+      namespace: system
+      path: /validate-gateway-githedgehog-com-v1alpha1-gatewayloadbalancer
+  failurePolicy: Fail
+  name: vgatewayloadbalancer.kb.io
+  rules:
+  - apiGroups:
+    - gateway.githedgehog.com
+    apiVersions:
+    - v1alpha1
+    operations:
+    - CREATE
+    - UPDATE
+    - DELETE
+    resources:
+    - gatewayloadbalancers
   sideEffects: None
 - admissionReviewVersions:
   - v1

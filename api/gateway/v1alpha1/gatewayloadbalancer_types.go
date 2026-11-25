@@ -5,6 +5,7 @@ package v1alpha1
 
 import (
 	"context"
+	"encoding/binary"
 	"fmt"
 	"net/netip"
 	"slices"
@@ -14,8 +15,10 @@ import (
 	"go.githedgehog.com/fabric/api/meta"
 	vpcapi "go.githedgehog.com/fabric/api/vpc/v1beta1"
 	wiringapi "go.githedgehog.com/fabric/api/wiring/v1beta1"
+	kapierrors "k8s.io/apimachinery/pkg/api/errors"
 	kmetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	ktypes "k8s.io/apimachinery/pkg/types"
 	kvalidation "k8s.io/apimachinery/pkg/util/validation"
 	kclient "sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -345,7 +348,244 @@ func (lb *GatewayLoadBalancer) Validate(ctx context.Context, kube kclient.Reader
 		return fmt.Errorf("method must be roundRobin, weighted is not supported yet") //nolint:err113
 	}
 
-	return lb.validateProbe()
+	if err := lb.validateProbe(); err != nil {
+		return err
+	}
+
+	if kube != nil {
+		return lb.validateAgainst(ctx, kube, fabricCfg)
+	}
+
+	return nil
+}
+
+// validateAgainst checks the load balancer against its group, namespace, VPCs and the other load balancers
+func (lb *GatewayLoadBalancer) validateAgainst(ctx context.Context, kube kclient.Reader, fabricCfg *meta.FabricConfig) error {
+	vip := netip.MustParseAddr(lb.Spec.VIP) // checked by Validate
+
+	group := &GatewayGroup{}
+	if err := kube.Get(ctx, ktypes.NamespacedName{Name: lb.Spec.GatewayGroup, Namespace: lb.Namespace}, group); err != nil {
+		if kapierrors.IsNotFound(err) {
+			return fmt.Errorf("gateway group %s not found", lb.Spec.GatewayGroup) //nolint:err113
+		}
+
+		return fmt.Errorf("getting gateway group %s: %w", lb.Spec.GatewayGroup, err)
+	}
+	if group.Spec.Topology.Fabric != lb.Spec.Topology.Fabric {
+		return fmt.Errorf("load balancer is in fabric %s but gateway group %s is in fabric %s", lb.Spec.Topology.Fabric, group.Name, group.Spec.Topology.Fabric) //nolint:err113
+	}
+	if group.Spec.LoadBalancer == nil {
+		return fmt.Errorf("gateway group %s has no loadBalancer.probeCIDRs", group.Name) //nolint:err113
+	}
+	for _, cidr := range group.Spec.LoadBalancer.ProbeCIDRs {
+		if prefix, err := netip.ParsePrefix(cidr); err == nil && prefix.Contains(vip) {
+			return fmt.Errorf("vip %s is inside probe CIDR %s of gateway group %s", vip, cidr, group.Name) //nolint:err113
+		}
+	}
+
+	ns := &vpcapi.IPv4Namespace{}
+	if err := kube.Get(ctx, ktypes.NamespacedName{Name: lb.Spec.IPv4Namespace, Namespace: lb.Namespace}, ns); err != nil {
+		if kapierrors.IsNotFound(err) {
+			return fmt.Errorf("IPv4Namespace %s not found", lb.Spec.IPv4Namespace) //nolint:err113
+		}
+
+		return fmt.Errorf("getting IPv4Namespace %s: %w", lb.Spec.IPv4Namespace, err)
+	}
+	if ns.Spec.Topology.Fabric != lb.Spec.Topology.Fabric {
+		return fmt.Errorf("load balancer is in fabric %s but IPv4Namespace %s is in fabric %s", lb.Spec.Topology.Fabric, ns.Name, ns.Spec.Topology.Fabric) //nolint:err113
+	}
+	inside, err := IsInIPv4Namespace(vip, ns)
+	if err != nil {
+		return err
+	}
+	if !inside {
+		return fmt.Errorf("vip %s is not inside the subnets of IPv4Namespace %s", vip, ns.Name) //nolint:err113
+	}
+	if fabricCfg != nil {
+		for _, reserved := range fabricCfg.ParsedReservedSubnets() {
+			if reserved.Contains(vip) {
+				return fmt.Errorf("vip %s is inside reserved subnet %s", vip, reserved) //nolint:err113
+			}
+		}
+	}
+
+	inNamespace := kclient.MatchingLabels{vpcapi.LabelIPv4NS: ns.Name}
+
+	vpcs := &vpcapi.VPCList{}
+	if err := kube.List(ctx, vpcs, inNamespace); err != nil {
+		return fmt.Errorf("listing VPCs: %w", err)
+	}
+	for _, vpc := range vpcs.Items {
+		prefixes, err := VPCPrefixes(&vpc)
+		if err != nil {
+			return err
+		}
+		for _, prefix := range prefixes {
+			if prefix.Contains(vip) {
+				return fmt.Errorf("vip %s is inside %s of VPC %s", vip, prefix, vpc.Name) //nolint:err113
+			}
+		}
+	}
+
+	others := &GatewayLoadBalancerList{}
+	if err := kube.List(ctx, others, inNamespace); err != nil {
+		return fmt.Errorf("listing load balancers: %w", err)
+	}
+	for _, other := range others.Items {
+		if other.Name != lb.Name && other.Spec.VIP == lb.Spec.VIP {
+			return fmt.Errorf("vip %s is used by load balancer %s", vip, other.Name) //nolint:err113
+		}
+	}
+
+	return lb.validateBackendsAgainst(ctx, kube, group, ns)
+}
+
+// validateBackendsAgainst checks every backend against its VPC
+func (lb *GatewayLoadBalancer) validateBackendsAgainst(ctx context.Context, kube kclient.Reader, group *GatewayGroup, ns *vpcapi.IPv4Namespace) error {
+	vpcs := map[string]*vpcapi.VPC{}
+	for _, name := range lb.BackendVPCs() {
+		vpc := &vpcapi.VPC{}
+		if err := kube.Get(ctx, ktypes.NamespacedName{Name: name, Namespace: lb.Namespace}, vpc); err != nil {
+			if kapierrors.IsNotFound(err) {
+				return fmt.Errorf("backend VPC %s not found", name) //nolint:err113
+			}
+
+			return fmt.Errorf("getting backend VPC %s: %w", name, err)
+		}
+		if vpc.Spec.Topology.Fabric != lb.Spec.Topology.Fabric {
+			return fmt.Errorf("backend VPC %s is in fabric %s, not %s", name, vpc.Spec.Topology.Fabric, lb.Spec.Topology.Fabric) //nolint:err113
+		}
+		if vpc.Spec.IPv4Namespace != ns.Name {
+			return fmt.Errorf("backend VPC %s is in IPv4Namespace %s, not %s", name, vpc.Spec.IPv4Namespace, ns.Name) //nolint:err113
+		}
+		if !slices.Contains(vpc.Spec.Topology.Domains, group.Spec.Topology.Domain) {
+			return fmt.Errorf("backend VPC %s is not in domain %s of gateway group %s", name, group.Spec.Topology.Domain, group.Name) //nolint:err113
+		}
+		if err := CheckProbeCIDRsOutsideVPC(group, vpc); err != nil {
+			return err
+		}
+		vpcs[name] = vpc
+	}
+
+	for _, listener := range lb.Spec.Listeners {
+		for _, backend := range listener.Backends {
+			vpc := vpcs[backend.VPC]
+			if err := CheckBackendAddress(vpc, backend.IP); err != nil {
+				return fmt.Errorf("listener %s backend %s: %w", listener.Name, backend.IP, err)
+			}
+			if backend.Probe != nil && backend.Probe.IP != "" {
+				if err := CheckBackendAddress(vpc, backend.Probe.IP); err != nil {
+					return fmt.Errorf("listener %s backend %s probe: %w", listener.Name, backend.IP, err)
+				}
+			}
+		}
+	}
+
+	return nil
+}
+
+// CheckProbeCIDRsOutsideVPC checks that the probe sources of the group can't take an address of the VPC, as they are
+// advertised into it
+func CheckProbeCIDRsOutsideVPC(group *GatewayGroup, vpc *vpcapi.VPC) error {
+	if group.Spec.LoadBalancer == nil {
+		return nil
+	}
+	prefixes, err := VPCPrefixes(vpc)
+	if err != nil {
+		return err
+	}
+	for _, cidr := range group.Spec.LoadBalancer.ProbeCIDRs {
+		probe, err := netip.ParsePrefix(cidr)
+		if err != nil {
+			return fmt.Errorf("parsing probe CIDR %s of gateway group %s: %w", cidr, group.Name, err)
+		}
+		for _, prefix := range prefixes {
+			if prefix.Overlaps(probe) {
+				return fmt.Errorf("probe CIDR %s of gateway group %s overlaps %s of VPC %s", cidr, group.Name, prefix, vpc.Name) //nolint:err113
+			}
+		}
+	}
+
+	return nil
+}
+
+// IsInIPv4Namespace tells if addr is inside one of the subnets of the IPv4Namespace
+func IsInIPv4Namespace(addr netip.Addr, ns *vpcapi.IPv4Namespace) (bool, error) {
+	for _, subnet := range ns.Spec.Subnets {
+		prefix, err := netip.ParsePrefix(subnet)
+		if err != nil {
+			return false, fmt.Errorf("parsing subnet %s of IPv4Namespace %s: %w", subnet, ns.Name, err)
+		}
+		if prefix.Contains(addr) {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
+
+// VPCPrefixes returns the subnets of a VPC and the extra prefixes of its hostBGP subnets
+func VPCPrefixes(vpc *vpcapi.VPC) ([]netip.Prefix, error) {
+	prefixes := []netip.Prefix{}
+	for name, subnet := range vpc.Spec.Subnets {
+		if subnet == nil {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(subnet.Subnet)
+		if err != nil {
+			return nil, fmt.Errorf("parsing subnet %s of VPC %s: %w", name, vpc.Name, err)
+		}
+		prefixes = append(prefixes, prefix)
+		for extra := range subnet.HostBGPExtraPrefixes {
+			prefix, err := netip.ParsePrefix(extra)
+			if err != nil {
+				return nil, fmt.Errorf("parsing hostBGP extra prefix %s of VPC %s: %w", extra, vpc.Name, err)
+			}
+			prefixes = append(prefixes, prefix)
+		}
+	}
+
+	return prefixes, nil
+}
+
+// CheckBackendAddress checks that ip is a host of one of the VPC's subnets: not its network, broadcast or gateway
+// address
+func CheckBackendAddress(vpc *vpcapi.VPC, ip string) error {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return fmt.Errorf("parsing %q: %w", ip, err)
+	}
+	for name, subnet := range vpc.Spec.Subnets {
+		if subnet == nil {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(subnet.Subnet)
+		if err != nil {
+			return fmt.Errorf("parsing subnet %s of VPC %s: %w", name, vpc.Name, err)
+		}
+		if !prefix.Contains(addr) {
+			continue
+		}
+		if subnet.Gateway == ip {
+			return fmt.Errorf("%s is the gateway of subnet %s of VPC %s", ip, name, vpc.Name) //nolint:err113
+		}
+		// /31 and /32 have no network and broadcast addresses
+		if prefix.Bits() <= 30 && (addr == prefix.Masked().Addr() || addr == lastAddr(prefix)) {
+			return fmt.Errorf("%s is the network or broadcast address of subnet %s of VPC %s", ip, name, vpc.Name) //nolint:err113
+		}
+
+		return nil
+	}
+
+	return fmt.Errorf("%s is not inside any subnet of VPC %s", ip, vpc.Name) //nolint:err113
+}
+
+// lastAddr returns the last address of an IPv4 prefix
+func lastAddr(prefix netip.Prefix) netip.Addr {
+	addr := prefix.Masked().Addr().As4()
+	binary.BigEndian.PutUint32(addr[:], binary.BigEndian.Uint32(addr[:])|^uint32(0)>>prefix.Bits())
+
+	return netip.AddrFrom4(addr)
 }
 
 func (lb *GatewayLoadBalancer) validateListeners() error {
