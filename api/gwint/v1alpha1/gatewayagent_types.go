@@ -26,6 +26,13 @@ type PeeringSpecAnn struct {
 	Annotations       map[string]string `json:"annotations,omitempty"`
 }
 
+// LoadBalancerData is a load balancer served by the gateway
+type LoadBalancerData struct {
+	gwapi.GatewayLoadBalancerSpec `json:",inline"`
+	// ProbeSources maps each backend VPC to this gateway's health-probe source address in it
+	ProbeSources map[string]string `json:"probeSources,omitempty"`
+}
+
 type GatewayGroupInfo struct {
 	// TODO inline gateway group config when it's added
 	Members []GatewayGroupMember `json:"members,omitempty"`
@@ -40,13 +47,15 @@ type GatewayGroupMember struct {
 // GatewayAgentSpec defines the desired state of GatewayAgent.
 type GatewayAgentSpec struct {
 	// AgentVersion is the desired version of the gateway agent to trigger generation changes on controller upgrades
-	AgentVersion string                      `json:"agentVersion,omitempty"`
-	Gateway      GatewaySpecAnn              `json:"gateway,omitempty"`
-	VPCs         map[string]VPCInfoData      `json:"vpcs,omitempty"`
-	Peerings     map[string]PeeringSpecAnn   `json:"peerings,omitempty"`
-	Groups       map[string]GatewayGroupInfo `json:"groups,omitempty"`
-	Communities  map[string]string           `json:"communities,omitempty"`
-	Config       GatewayAgentSpecConfig      `json:"config,omitempty"`
+	AgentVersion string                    `json:"agentVersion,omitempty"`
+	Gateway      GatewaySpecAnn            `json:"gateway,omitempty"`
+	VPCs         map[string]VPCInfoData    `json:"vpcs,omitempty"`
+	Peerings     map[string]PeeringSpecAnn `json:"peerings,omitempty"`
+	// LoadBalancers are the load balancers of the gateway's groups, by name
+	LoadBalancers map[string]LoadBalancerData `json:"loadBalancers,omitempty"`
+	Groups        map[string]GatewayGroupInfo `json:"groups,omitempty"`
+	Communities   map[string]string           `json:"communities,omitempty"`
+	Config        GatewayAgentSpecConfig      `json:"config,omitempty"`
 }
 
 type GatewayAgentSpecConfig struct {

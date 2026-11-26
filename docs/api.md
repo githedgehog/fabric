@@ -1281,6 +1281,7 @@ GatewayLoadBalancerSpec defines the desired state of GatewayLoadBalancer
 
 _Appears in:_
 - [GatewayLoadBalancer](#gatewayloadbalancer)
+- [LoadBalancerData](#loadbalancerdata)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
@@ -1317,6 +1318,7 @@ GatewayLoadBalancerTopology is where a GatewayLoadBalancer sits in the fabric to
 
 _Appears in:_
 - [GatewayLoadBalancerSpec](#gatewayloadbalancerspec)
+- [LoadBalancerData](#loadbalancerdata)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
@@ -1601,6 +1603,7 @@ LoadBalancerListener is one port on the VIP and the backends it balances across
 
 _Appears in:_
 - [GatewayLoadBalancerSpec](#gatewayloadbalancerspec)
+- [LoadBalancerData](#loadbalancerdata)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
@@ -1620,6 +1623,7 @@ LoadBalancerMethod selects how a backend is picked for a new connection
 
 _Appears in:_
 - [GatewayLoadBalancerSpec](#gatewayloadbalancerspec)
+- [LoadBalancerData](#loadbalancerdata)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
@@ -1650,6 +1654,7 @@ LoadBalancerProbe is the health probing of backends: a probe kind, at most one m
 
 _Appears in:_
 - [GatewayLoadBalancerSpec](#gatewayloadbalancerspec)
+- [LoadBalancerData](#loadbalancerdata)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
@@ -1748,6 +1753,7 @@ LoadBalancerType selects how traffic is forwarded to backends
 
 _Appears in:_
 - [GatewayLoadBalancerSpec](#gatewayloadbalancerspec)
+- [LoadBalancerData](#loadbalancerdata)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
@@ -2408,6 +2414,8 @@ _Appears in:_
 | `vpcs` _object (keys:string, values:[VPCStatus](#vpcstatus))_ | VPCs is the status of the VPCs where key is the vpc (vpcinfo) name |  |  |
 | `peerings` _object (keys:string, values:[PeeringStatus](#peeringstatus))_ | Peerings is the status of the VPCs peerings where key is VPC1->VPC2 and data is for one direction only |  |  |
 | `bgp` _[BGPStatus](#bgpstatus)_ | BGP is BGP status |  |  |
+
+
 
 
 #### PeeringStatus

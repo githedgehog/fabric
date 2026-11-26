@@ -61,6 +61,7 @@ const (
 // +kubebuilder:rbac:groups=gateway.githedgehog.com,resources=gatewaygroups,verbs=get;list;watch
 // +kubebuilder:rbac:groups=gateway.githedgehog.com,resources=vpcinfos,verbs=get;list;watch
 // +kubebuilder:rbac:groups=gateway.githedgehog.com,resources=gatewaypeerings,verbs=get;list;watch
+// +kubebuilder:rbac:groups=gateway.githedgehog.com,resources=gatewayloadbalancers,verbs=get;list;watch
 // +kubebuilder:rbac:groups=wiring.githedgehog.com,resources=fabrics,verbs=get;list;watch
 
 // +kubebuilder:rbac:groups=core,resources=serviceaccounts,verbs=get;list;watch;create;update;patch;delete
@@ -102,6 +103,7 @@ func SetupGatewayReconcilerWith(mgr kctrl.Manager, cfg *meta.FabricConfig, lock 
 		Watches(&corev1.ServiceAccount{}, handler.EnqueueRequestsFromMapFunc(r.enqueueForDeployed), builder.WithPredicates(onlyDeletes)).
 		Watches(&gwapi.Gateway{}, handler.EnqueueRequestsFromMapFunc(r.enqueueForGateway)).
 		Watches(&gwapi.GatewayPeering{}, handler.EnqueueRequestsFromMapFunc(r.enqueueForPeering)).
+		Watches(&gwapi.GatewayLoadBalancer{}, handler.EnqueueRequestsFromMapFunc(r.enqueueForLoadBalancer)).
 		Watches(&gwapi.VPCInfo{}, handler.EnqueueRequestsFromMapFunc(r.enqueueForVPCInfo)).
 		Watches(&wiringapi.Fabric{}, handler.EnqueueRequestsFromMapFunc(r.enqueueForFabric)).
 		WatchesRawSource(source.Channel(lock.Unlocked(), handler.EnqueueRequestsFromMapFunc(r.enqueueAll))).
@@ -169,6 +171,29 @@ func (r *GatewayReconciler) enqueueForPeering(ctx context.Context, obj kclient.O
 	}
 
 	return r.enqueueGateways(ctx, peering.Spec.Topology.Fabric, nil)
+}
+
+// a load balancer goes to the gateways of its group only
+func (r *GatewayReconciler) enqueueForLoadBalancer(ctx context.Context, obj kclient.Object) []reconcile.Request {
+	lb, ok := obj.(*gwapi.GatewayLoadBalancer)
+	if !ok {
+		return nil
+	}
+
+	res := []reconcile.Request{}
+	for _, req := range r.enqueueGateways(ctx, lb.Spec.Topology.Fabric, nil) {
+		gw := &gwapi.Gateway{}
+		if err := r.Get(ctx, req.NamespacedName, gw); err != nil {
+			kctrllog.FromContext(ctx).Error(err, "error getting gateway to reconcile", "gateway", req.Name)
+
+			continue
+		}
+		if slices.ContainsFunc(gw.Spec.Groups, func(m gwapi.GatewayGroupMembership) bool { return m.Name == lb.Spec.GatewayGroup }) {
+			res = append(res, req)
+		}
+	}
+
+	return res
 }
 
 // a VPCInfo has the topology of its VPC or External
@@ -443,6 +468,35 @@ func BuildGatewayAgent(ctx context.Context, kube kclient.Reader, cfg *meta.Fabri
 		peerings[peering.Name] = gwintapi.PeeringSpecAnn{PeeringSpec: peering.Spec, Annotations: agentAnnotations(peering.Annotations)}
 	}
 
+	// only the load balancers of the gateway's own groups, as it probes and serves them
+	lbList := &gwapi.GatewayLoadBalancerList{}
+	if err := kube.List(ctx, lbList, inFabric); err != nil {
+		return nil, fmt.Errorf("listing load balancers: %w", err)
+	}
+	lbs := map[string]gwintapi.LoadBalancerData{}
+	for _, lb := range lbList.Items {
+		if !inGwGroups[lb.Spec.GatewayGroup] {
+			continue
+		}
+
+		// the webhook keeps backends in the group's domain, a VPCInfo missing here is only not synced yet
+		missingVPC := ""
+		for _, vpc := range lb.BackendVPCs() {
+			if _, exists := vpcs[vpc]; !exists {
+				missingVPC = vpc
+
+				break
+			}
+		}
+		if missingVPC != "" {
+			slog.Info("Backend VPC not found while building gateway agent, skipping load balancer", "gateway", gw.Name, "lb", lb.Name, "vpc", missingVPC)
+
+			continue
+		}
+
+		lbs[lb.Name] = gwintapi.LoadBalancerData{GatewayLoadBalancerSpec: lb.Spec}
+	}
+
 	comms := map[string]string{}
 	for id, comm := range cfg.GatewayCommunities {
 		comms[strconv.FormatUint(uint64(id), 10)] = comm
@@ -451,12 +505,13 @@ func BuildGatewayAgent(ctx context.Context, kube kclient.Reader, cfg *meta.Fabri
 	gwAg := &gwintapi.GatewayAgent{
 		Namespace: kmetav1.NamespaceDefault, Name: gw.Name,
 		Spec: gwintapi.GatewayAgentSpec{
-			AgentVersion: "",
-			Gateway:      gwintapi.GatewaySpecAnn{GatewaySpec: gw.Spec, Annotations: agentAnnotations(gw.Annotations)},
-			VPCs:         vpcs,
-			Peerings:     peerings,
-			Groups:       gwGroups,
-			Communities:  comms,
+			AgentVersion:  "",
+			Gateway:       gwintapi.GatewaySpecAnn{GatewaySpec: gw.Spec, Annotations: agentAnnotations(gw.Annotations)},
+			VPCs:          vpcs,
+			Peerings:      peerings,
+			LoadBalancers: lbs,
+			Groups:        gwGroups,
+			Communities:   comms,
 			Config: gwintapi.GatewayAgentSpecConfig{
 				FabricBFD: !fabric.DisableBFD,
 			},

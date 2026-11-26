@@ -267,6 +267,210 @@ spec:
                       type: array
                   type: object
                 type: object
+              loadBalancers:
+                additionalProperties:
+                  description: LoadBalancerData is a load balancer served by the gateway
+                  properties:
+                    gatewayGroup:
+                      description: GatewayGroup is the group that serves this load
+                        balancer (if not specified, "default" is used)
+                      type: string
+                    ipv4Namespace:
+                      description: |-
+                        IPv4Namespace the load balancer and its backend VPCs belong to; the VIP is unique in it
+                        (if not specified, "default" is used)
+                      type: string
+                    listeners:
+                      description: Listeners are the ports on the VIP
+                      items:
+                        description: LoadBalancerListener is one port on the VIP and
+                          the backends it balances across
+                        properties:
+                          backends:
+                            description: Backends are the real servers
+                            items:
+                              description: LoadBalancerBackend is one real server
+                                of a listener
+                              properties:
+                                ip:
+                                  description: IP of the backend, in one of the VPC's
+                                    subnets
+                                  type: string
+                                params:
+                                  description: Params is reserved for per-backend
+                                    parameters
+                                  type: object
+                                port:
+                                  description: Port of the backend
+                                  type: integer
+                                probe:
+                                  description: Probe overrides where this backend
+                                    is probed, for a service with a separate health
+                                    endpoint
+                                  properties:
+                                    http:
+                                      description: HTTP overrides the path and host
+                                        of an http probe for this backend
+                                      properties:
+                                        host:
+                                          type: string
+                                        path:
+                                          type: string
+                                      type: object
+                                    ip:
+                                      description: IP to probe, in the backend's VPC
+                                        (the backend's IP if not specified)
+                                      type: string
+                                    port:
+                                      description: Port to probe (the probe kind's
+                                        port, then the backend's port, if not specified),
+                                        not used by icmp
+                                      type: integer
+                                  type: object
+                                vpc:
+                                  description: VPC the backend lives in, it has to
+                                    be in the load balancer's IPv4Namespace
+                                  type: string
+                                weight:
+                                  description: Weight is reserved for the weighted
+                                    method
+                                  format: int32
+                                  type: integer
+                              type: object
+                            type: array
+                          name:
+                            description: Name identifies the listener in GatewayPeering
+                              members, unique within the load balancer
+                            type: string
+                          port:
+                            description: Port on the VIP, (protocol, port) is unique
+                              within the load balancer
+                            type: integer
+                          protocol:
+                            description: Protocol selects the L4 protocol, exactly
+                              one member is set
+                            properties:
+                              tcp:
+                                properties:
+                                  idleTimeout:
+                                    description: IdleTimeout after which established
+                                      connections are removed from the connection
+                                      table (2m if not specified)
+                                    type: string
+                                type: object
+                              udp:
+                                description: UDP is reserved and not supported yet
+                                type: object
+                            type: object
+                        type: object
+                      type: array
+                    method:
+                      description: Method selects the balancing method, exactly one
+                        member is set (roundRobin if none is)
+                      properties:
+                        roundRobin:
+                          type: object
+                        weighted:
+                          description: Weighted is reserved and not supported yet
+                          type: object
+                      type: object
+                    probe:
+                      description: Probe configures health probing of every backend
+                        of every listener
+                      properties:
+                        failureThreshold:
+                          description: FailureThreshold is the number of failed probes
+                            after which a backend is unhealthy (3 if not specified)
+                          format: int32
+                          type: integer
+                        http:
+                          description: HTTP is reserved and not supported yet
+                          properties:
+                            expectStatus:
+                              description: ExpectStatus lists the healthy status codes
+                                (any 2xx or 3xx if not specified)
+                              items:
+                                type: integer
+                              type: array
+                            host:
+                              description: Host header (the probed address if not
+                                specified)
+                              type: string
+                            path:
+                              description: Path to request ("/" if not specified)
+                              type: string
+                            port:
+                              description: Port to connect to (the backend's port
+                                if not specified)
+                              type: integer
+                          type: object
+                        icmp:
+                          description: LoadBalancerICMPProbe is healthy when an echo
+                            request is answered, it proves the host is up, not the
+                            service
+                          type: object
+                        initialDelaySeconds:
+                          description: InitialDelaySeconds before the first probe
+                            (0 if not specified)
+                          format: int32
+                          type: integer
+                        periodSeconds:
+                          description: PeriodSeconds between probes (5 if not specified)
+                          format: int32
+                          type: integer
+                        successThreshold:
+                          description: SuccessThreshold is the number of passed probes
+                            after which a backend is healthy (1 if not specified)
+                          format: int32
+                          type: integer
+                        tcp:
+                          description: LoadBalancerTCPProbe is healthy when a connection
+                            opens
+                          properties:
+                            port:
+                              description: Port to connect to (the backend's port
+                                if not specified)
+                              type: integer
+                          type: object
+                        timeoutSeconds:
+                          description: TimeoutSeconds after which a probe fails (2
+                            if not specified)
+                          format: int32
+                          type: integer
+                      type: object
+                    probeSources:
+                      additionalProperties:
+                        type: string
+                      description: ProbeSources maps each backend VPC to this gateway's
+                        health-probe source address in it
+                      type: object
+                    topology:
+                      description: Topology is where the load balancer sits in the
+                        fabric topology
+                      properties:
+                        fabric:
+                          description: Fabric is the name of the Fabric this load
+                            balancer belongs to (if not specified, "default" is used)
+                          type: string
+                      type: object
+                    type:
+                      description: Type selects the forwarding kind, exactly one member
+                        is set (packet if none is)
+                      properties:
+                        packet:
+                          description: Packet translates the destination only
+                          type: object
+                        proxy:
+                          description: Proxy is reserved and not supported yet
+                          type: object
+                      type: object
+                    vip:
+                      description: VIP is the address the load balancer listens on
+                      type: string
+                  type: object
+                description: LoadBalancers are the load balancers of the gateway's
+                  groups, by name
+                type: object
               peerings:
                 additionalProperties:
                   properties:

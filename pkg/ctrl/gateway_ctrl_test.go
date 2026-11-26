@@ -170,6 +170,55 @@ func TestBuildGatewayAgentScope(t *testing.T) {
 	}
 }
 
+// gatewayTestLB is a load balancer of the default fabric on group, with one backend in each of vpcs
+func gatewayTestLB(name, group string, vpcs ...string) *gwapi.GatewayLoadBalancer {
+	lb := &gwapi.GatewayLoadBalancer{Name: name, Namespace: kmetav1.NamespaceDefault}
+	lb.Spec.GatewayGroup = group
+	lb.Spec.VIP = "144.100.0.5"
+	listener := gwapi.LoadBalancerListener{Name: "http", Port: 80, Protocol: gwapi.LoadBalancerProtocol{TCP: &gwapi.LoadBalancerTCP{}}}
+	for _, vpc := range vpcs {
+		listener.Backends = append(listener.Backends, gwapi.LoadBalancerBackend{VPC: vpc, IP: "10.0.0.5", Port: 8080})
+	}
+	lb.Spec.Listeners = []gwapi.LoadBalancerListener{listener}
+	lb.Default()
+
+	return lb
+}
+
+func TestBuildGatewayAgentLoadBalancers(t *testing.T) {
+	kube := gatewayTestKube(t,
+		gatewayTestLB("lb-g1", "g1", "vpc-1", "vpc-2"),
+		gatewayTestLB("lb-g2", "g2", "vpc-3"),
+		// its backend VPC isn't in the default domain, so gw-1 and gw-2 don't have its VPCInfo
+		gatewayTestLB("lb-g1-elsewhere", "g1", "vpc-3"),
+	)
+
+	for _, tt := range []struct {
+		gw  string
+		lbs []string
+	}{
+		{gw: "gw-1", lbs: []string{"lb-g1"}},
+		{gw: "gw-2", lbs: []string{"lb-g1"}},
+		{gw: "gw-3", lbs: []string{"lb-g2"}},
+		{gw: "gw-4", lbs: nil},
+	} {
+		t.Run(tt.gw, func(t *testing.T) {
+			gw := &gwapi.Gateway{}
+			require.NoError(t, kube.Get(t.Context(), kclient.ObjectKey{Name: tt.gw, Namespace: kmetav1.NamespaceDefault}, gw))
+
+			ag, err := BuildGatewayAgent(t.Context(), kube, &meta.FabricConfig{}, gw)
+			require.NoError(t, err)
+			require.Equal(t, tt.lbs, slices.Sorted(maps.Keys(ag.Spec.LoadBalancers)))
+
+			for name, lb := range ag.Spec.LoadBalancers {
+				require.Equal(t, "144.100.0.5", lb.VIP, name)
+				require.NotEmpty(t, lb.Listeners, name)
+				require.NotNil(t, lb.Probe, "defaults are carried to the agent")
+			}
+		})
+	}
+}
+
 // selecting by an empty fabric or domain label matches nothing, so a gateway or peering the refresh on fabric-ctrl
 // initialization had to leave alone would get an empty config without these errors
 func TestBuildGatewayAgentTopologyRequired(t *testing.T) {
@@ -312,6 +361,8 @@ func TestGatewayEnqueue(t *testing.T) {
 			gws:     []string{"gw-1", "gw-2"},
 		},
 		{name: "fabric", obj: get(&wiringapi.Fabric{}, "other"), enqueue: r.enqueueForFabric, gws: []string{"gw-4"}},
+		{name: "load balancer", obj: gatewayTestLB("lb", "g1", "vpc-1"), enqueue: r.enqueueForLoadBalancer, gws: []string{"gw-1", "gw-2"}},
+		{name: "load balancer of another group", obj: gatewayTestLB("lb", "g2", "vpc-3"), enqueue: r.enqueueForLoadBalancer, gws: []string{"gw-3"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			gws := []string{}
