@@ -3690,160 +3690,127 @@
         prefix: 172.30.8.4/32
       prefix: 172.30.8.4/32
   weight: 88
-- path: /network-instances/network-instance[name=VrfVvpc-01]/table-connections/table-connection
-  summary: Create VRF table connection attachedhost
+- path: /sonic-route-common/ROUTE_REDISTRIBUTE/ROUTE_REDISTRIBUTE_LIST[vrf_name=VrfVvpc-01][src_protocol=attached-host][dst_protocol=bgp][addr_family=ipv4]
+  summary: Create VRF VrfVvpc-01 table connection attachedhost
   type: update
   value:
-    table-connection:
-    - address-family: IPV4
-      config:
-        address-family: IPV4
-        dst-protocol: BGP
-        src-protocol: ATTACHED_HOST
-      dst-protocol: BGP
-      src-protocol: ATTACHED_HOST
+    ROUTE_REDISTRIBUTE_LIST:
+    - addr_family: ipv4
+      dst_protocol: bgp
+      src_protocol: attached-host
+      vrf_name: VrfVvpc-01
   weight: 89
-- path: /network-instances/network-instance[name=VrfVvpc-01]/table-connections/table-connection
-  summary: Create VRF table connection connected
+- path: /sonic-route-common/ROUTE_REDISTRIBUTE/ROUTE_REDISTRIBUTE_LIST[vrf_name=VrfVvpc-01][src_protocol=connected][dst_protocol=bgp][addr_family=ipv4]
+  summary: Create VRF VrfVvpc-01 table connection connected
   type: update
   value:
-    table-connection:
-    - address-family: IPV4
-      config:
-        address-family: IPV4
-        dst-protocol: BGP
-        import-policy:
-        - vpc-redistribute-connected--vpc-01
-        src-protocol: DIRECTLY_CONNECTED
-      dst-protocol: BGP
-      src-protocol: DIRECTLY_CONNECTED
+    ROUTE_REDISTRIBUTE_LIST:
+    - addr_family: ipv4
+      dst_protocol: bgp
+      route_map:
+      - vpc-redistribute-connected--vpc-01
+      src_protocol: connected
+      vrf_name: VrfVvpc-01
   weight: 89
-- path: /network-instances/network-instance[name=VrfVvpc-01]/table-connections/table-connection
-  summary: Create VRF table connection static
+- path: /sonic-route-common/ROUTE_REDISTRIBUTE/ROUTE_REDISTRIBUTE_LIST[vrf_name=VrfVvpc-01][src_protocol=static][dst_protocol=bgp][addr_family=ipv4]
+  summary: Create VRF VrfVvpc-01 table connection static
   type: update
   value:
-    table-connection:
-    - address-family: IPV4
-      config:
-        address-family: IPV4
-        dst-protocol: BGP
-        import-policy:
-        - vpc-redistribute-static--vpc-01
-        src-protocol: STATIC
-      dst-protocol: BGP
-      src-protocol: STATIC
+    ROUTE_REDISTRIBUTE_LIST:
+    - addr_family: ipv4
+      dst_protocol: bgp
+      route_map:
+      - vpc-redistribute-static--vpc-01
+      src_protocol: static
+      vrf_name: VrfVvpc-01
   weight: 89
-- path: /network-instances/network-instance[name=VrfVvpc-03]/table-connections/table-connection
-  summary: Create VRF table connection attachedhost
+- path: /sonic-route-common/ROUTE_REDISTRIBUTE/ROUTE_REDISTRIBUTE_LIST[vrf_name=VrfVvpc-03][src_protocol=attached-host][dst_protocol=bgp][addr_family=ipv4]
+  summary: Create VRF VrfVvpc-03 table connection attachedhost
   type: update
   value:
-    table-connection:
-    - address-family: IPV4
-      config:
-        address-family: IPV4
-        dst-protocol: BGP
-        src-protocol: ATTACHED_HOST
-      dst-protocol: BGP
-      src-protocol: ATTACHED_HOST
+    ROUTE_REDISTRIBUTE_LIST:
+    - addr_family: ipv4
+      dst_protocol: bgp
+      src_protocol: attached-host
+      vrf_name: VrfVvpc-03
   weight: 89
-- path: /network-instances/network-instance[name=VrfVvpc-03]/table-connections/table-connection
-  summary: Create VRF table connection connected
+- path: /sonic-route-common/ROUTE_REDISTRIBUTE/ROUTE_REDISTRIBUTE_LIST[vrf_name=VrfVvpc-03][src_protocol=connected][dst_protocol=bgp][addr_family=ipv4]
+  summary: Create VRF VrfVvpc-03 table connection connected
   type: update
   value:
-    table-connection:
-    - address-family: IPV4
-      config:
-        address-family: IPV4
-        dst-protocol: BGP
-        import-policy:
-        - vpc-redistribute-connected--vpc-03
-        src-protocol: DIRECTLY_CONNECTED
-      dst-protocol: BGP
-      src-protocol: DIRECTLY_CONNECTED
+    ROUTE_REDISTRIBUTE_LIST:
+    - addr_family: ipv4
+      dst_protocol: bgp
+      route_map:
+      - vpc-redistribute-connected--vpc-03
+      src_protocol: connected
+      vrf_name: VrfVvpc-03
   weight: 89
-- path: /network-instances/network-instance[name=VrfVvpc-03]/table-connections/table-connection
-  summary: Create VRF table connection static
+- path: /sonic-route-common/ROUTE_REDISTRIBUTE/ROUTE_REDISTRIBUTE_LIST[vrf_name=VrfVvpc-03][src_protocol=static][dst_protocol=bgp][addr_family=ipv4]
+  summary: Create VRF VrfVvpc-03 table connection static
   type: update
   value:
-    table-connection:
-    - address-family: IPV4
-      config:
-        address-family: IPV4
-        dst-protocol: BGP
-        import-policy:
-        - vpc-redistribute-static--vpc-03
-        src-protocol: STATIC
-      dst-protocol: BGP
-      src-protocol: STATIC
+    ROUTE_REDISTRIBUTE_LIST:
+    - addr_family: ipv4
+      dst_protocol: bgp
+      route_map:
+      - vpc-redistribute-static--vpc-03
+      src_protocol: static
+      vrf_name: VrfVvpc-03
   weight: 89
-- path: /network-instances/network-instance[name=VrfVvpc-04]/table-connections/table-connection
-  summary: Create VRF table connection attachedhost
+- path: /sonic-route-common/ROUTE_REDISTRIBUTE/ROUTE_REDISTRIBUTE_LIST[vrf_name=VrfVvpc-04][src_protocol=attached-host][dst_protocol=bgp][addr_family=ipv4]
+  summary: Create VRF VrfVvpc-04 table connection attachedhost
   type: update
   value:
-    table-connection:
-    - address-family: IPV4
-      config:
-        address-family: IPV4
-        dst-protocol: BGP
-        src-protocol: ATTACHED_HOST
-      dst-protocol: BGP
-      src-protocol: ATTACHED_HOST
+    ROUTE_REDISTRIBUTE_LIST:
+    - addr_family: ipv4
+      dst_protocol: bgp
+      src_protocol: attached-host
+      vrf_name: VrfVvpc-04
   weight: 89
-- path: /network-instances/network-instance[name=VrfVvpc-04]/table-connections/table-connection
-  summary: Create VRF table connection connected
+- path: /sonic-route-common/ROUTE_REDISTRIBUTE/ROUTE_REDISTRIBUTE_LIST[vrf_name=VrfVvpc-04][src_protocol=connected][dst_protocol=bgp][addr_family=ipv4]
+  summary: Create VRF VrfVvpc-04 table connection connected
   type: update
   value:
-    table-connection:
-    - address-family: IPV4
-      config:
-        address-family: IPV4
-        dst-protocol: BGP
-        import-policy:
-        - vpc-redistribute-connected--vpc-04
-        src-protocol: DIRECTLY_CONNECTED
-      dst-protocol: BGP
-      src-protocol: DIRECTLY_CONNECTED
+    ROUTE_REDISTRIBUTE_LIST:
+    - addr_family: ipv4
+      dst_protocol: bgp
+      route_map:
+      - vpc-redistribute-connected--vpc-04
+      src_protocol: connected
+      vrf_name: VrfVvpc-04
   weight: 89
-- path: /network-instances/network-instance[name=VrfVvpc-04]/table-connections/table-connection
-  summary: Create VRF table connection static
+- path: /sonic-route-common/ROUTE_REDISTRIBUTE/ROUTE_REDISTRIBUTE_LIST[vrf_name=VrfVvpc-04][src_protocol=static][dst_protocol=bgp][addr_family=ipv4]
+  summary: Create VRF VrfVvpc-04 table connection static
   type: update
   value:
-    table-connection:
-    - address-family: IPV4
-      config:
-        address-family: IPV4
-        dst-protocol: BGP
-        import-policy:
-        - vpc-redistribute-static--vpc-04
-        src-protocol: STATIC
-      dst-protocol: BGP
-      src-protocol: STATIC
+    ROUTE_REDISTRIBUTE_LIST:
+    - addr_family: ipv4
+      dst_protocol: bgp
+      route_map:
+      - vpc-redistribute-static--vpc-04
+      src_protocol: static
+      vrf_name: VrfVvpc-04
   weight: 89
-- path: /network-instances/network-instance[name=default]/table-connections/table-connection
-  summary: Create VRF table connection connected
+- path: /sonic-route-common/ROUTE_REDISTRIBUTE/ROUTE_REDISTRIBUTE_LIST[vrf_name=default][src_protocol=connected][dst_protocol=bgp][addr_family=ipv4]
+  summary: Create VRF default table connection connected
   type: update
   value:
-    table-connection:
-    - address-family: IPV4
-      config:
-        address-family: IPV4
-        dst-protocol: BGP
-        src-protocol: DIRECTLY_CONNECTED
-      dst-protocol: BGP
-      src-protocol: DIRECTLY_CONNECTED
+    ROUTE_REDISTRIBUTE_LIST:
+    - addr_family: ipv4
+      dst_protocol: bgp
+      src_protocol: connected
+      vrf_name: default
   weight: 89
-- path: /network-instances/network-instance[name=default]/table-connections/table-connection
-  summary: Create VRF table connection static
+- path: /sonic-route-common/ROUTE_REDISTRIBUTE/ROUTE_REDISTRIBUTE_LIST[vrf_name=default][src_protocol=static][dst_protocol=bgp][addr_family=ipv4]
+  summary: Create VRF default table connection static
   type: update
   value:
-    table-connection:
-    - address-family: IPV4
-      config:
-        address-family: IPV4
-        dst-protocol: BGP
-        src-protocol: STATIC
-      dst-protocol: BGP
-      src-protocol: STATIC
+    ROUTE_REDISTRIBUTE_LIST:
+    - addr_family: ipv4
+      dst_protocol: bgp
+      src_protocol: static
+      vrf_name: default
   weight: 89
 - path: /network-instances/network-instance[name=VrfEexternal-01]/protocols/protocol[identifier=BGP][name=bgp]/bgp/global/afi-safis/afi-safi[afi-safi-name=IPV4_UNICAST]/import-network-instance/config/policy-name
   summary: Create VRF BGP import policy VrfEexternal-01

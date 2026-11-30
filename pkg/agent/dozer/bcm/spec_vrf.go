@@ -65,7 +65,7 @@ var specVRFEnforcer = &DefaultValueEnforcer[string, *dozer.SpecVRF]{
 
 		actualTableConnections, desiredTableConnections := ValueOrNil(actual, desired,
 			func(value *dozer.SpecVRF) map[string]*dozer.SpecVRFTableConnection { return value.TableConnections })
-		if err := specVRFTableConnectionsEnforcer.Handle(basePath, actualTableConnections, desiredTableConnections, actions); err != nil {
+		if err := specVRFTableConnectionsEnforcer(name).Handle("", actualTableConnections, desiredTableConnections, actions); err != nil {
 			return errors.Wrap(err, "failed to handle vrf table connections")
 		}
 
@@ -612,51 +612,46 @@ var specVRFImportPolicyEnforcer = &DefaultValueEnforcer[string, *dozer.SpecVRFBG
 	},
 }
 
-var specVRFTableConnectionsEnforcer = &DefaultMapEnforcer[string, *dozer.SpecVRFTableConnection]{
-	Summary:      "VRF table connections",
-	ValueHandler: specVRFTableConnectionEnforcer,
+var tableConnectionSrcProtocols = map[string]string{
+	dozer.SpecVRFBGPTableConnectionConnected:    "connected",
+	dozer.SpecVRFBGPTableConnectionStatic:       "static",
+	dozer.SpecVRFBGPTableConnectionAttachedHost: "attached-host",
 }
 
-// TODO replace with proper handling, delete will not work correctly now
-var specVRFTableConnectionEnforcer = &DefaultValueEnforcer[string, *dozer.SpecVRFTableConnection]{
-	Summary:      "VRF table connection %s",
-	Path:         "/table-connections/table-connection",
-	NoReplace:    true,
-	UpdateWeight: ActionWrightVRFTableConnectionUpdate,
-	DeleteWeight: ActionWrightVRFTableConnectionDelete,
-	Marshal: func(key string, value *dozer.SpecVRFTableConnection) (ygot.ValidatedGoStruct, error) {
-		var proto oc.E_OpenconfigPolicyTypes_INSTALL_PROTOCOL_TYPE
-
-		if key == dozer.SpecVRFBGPTableConnectionConnected {
-			proto = oc.OpenconfigPolicyTypes_INSTALL_PROTOCOL_TYPE_DIRECTLY_CONNECTED
-		} else if key == dozer.SpecVRFBGPTableConnectionStatic {
-			proto = oc.OpenconfigPolicyTypes_INSTALL_PROTOCOL_TYPE_STATIC
-		} else if key == dozer.SpecVRFBGPTableConnectionAttachedHost {
-			proto = oc.OpenconfigPolicyTypes_INSTALL_PROTOCOL_TYPE_ATTACHED_HOST
-		} else {
-			return nil, errors.Errorf("unknown table connection key %s", key)
-		}
-
-		return &oc.OpenconfigNetworkInstance_NetworkInstances_NetworkInstance_TableConnections{
-			TableConnection: map[oc.OpenconfigNetworkInstance_NetworkInstances_NetworkInstance_TableConnections_TableConnection_Key]*oc.OpenconfigNetworkInstance_NetworkInstances_NetworkInstance_TableConnections_TableConnection{
-				{
-					SrcProtocol:   proto,
-					DstProtocol:   oc.OpenconfigPolicyTypes_INSTALL_PROTOCOL_TYPE_BGP,
-					AddressFamily: oc.OpenconfigTypes_ADDRESS_FAMILY_IPV4,
-				}: {
-					AddressFamily: oc.OpenconfigTypes_ADDRESS_FAMILY_IPV4,
-					SrcProtocol:   proto,
-					DstProtocol:   oc.OpenconfigPolicyTypes_INSTALL_PROTOCOL_TYPE_BGP,
-					Config: &oc.OpenconfigNetworkInstance_NetworkInstances_NetworkInstance_TableConnections_TableConnection_Config{
-						AddressFamily: oc.OpenconfigTypes_ADDRESS_FAMILY_IPV4,
-						DstProtocol:   oc.OpenconfigPolicyTypes_INSTALL_PROTOCOL_TYPE_BGP,
-						SrcProtocol:   proto,
-						ImportPolicy:  value.ImportPolicies,
-					},
-				},
+// Table connections go through the SONiC table, as the OpenConfig table-connections path silently
+// ignores reads and deletes for VRFs with "mgmt" in their name (#1865).
+// That list is shared by all VRFs and its entries carry the VRF name, hence the closure.
+func specVRFTableConnectionsEnforcer(vrfName string) *DefaultMapEnforcer[string, *dozer.SpecVRFTableConnection] {
+	return &DefaultMapEnforcer[string, *dozer.SpecVRFTableConnection]{
+		Summary: "VRF table connections",
+		ValueHandler: &DefaultValueEnforcer[string, *dozer.SpecVRFTableConnection]{
+			Summary: "VRF " + vrfName + " table connection %s",
+			PathFunc: func(key string, _ *dozer.SpecVRFTableConnection) string {
+				return fmt.Sprintf("/sonic-route-common/ROUTE_REDISTRIBUTE/ROUTE_REDISTRIBUTE_LIST[vrf_name=%s][src_protocol=%s][dst_protocol=bgp][addr_family=ipv4]",
+					vrfName, tableConnectionSrcProtocols[key])
 			},
-		}, nil
-	},
+			UpdateWeight: ActionWrightVRFTableConnectionUpdate,
+			DeleteWeight: ActionWrightVRFTableConnectionDelete,
+			Marshal: func(key string, value *dozer.SpecVRFTableConnection) (ygot.ValidatedGoStruct, error) {
+				src, ok := tableConnectionSrcProtocols[key]
+				if !ok {
+					return nil, errors.Errorf("unknown table connection key %s", key)
+				}
+
+				return &oc.SonicRouteCommon_SonicRouteCommon_ROUTE_REDISTRIBUTE{
+					ROUTE_REDISTRIBUTE_LIST: map[oc.SonicRouteCommon_SonicRouteCommon_ROUTE_REDISTRIBUTE_ROUTE_REDISTRIBUTE_LIST_Key]*oc.SonicRouteCommon_SonicRouteCommon_ROUTE_REDISTRIBUTE_ROUTE_REDISTRIBUTE_LIST{
+						{VrfName: vrfName, SrcProtocol: src, DstProtocol: "bgp", AddrFamily: "ipv4"}: {
+							VrfName:     new(vrfName),
+							SrcProtocol: new(src),
+							DstProtocol: new("bgp"),
+							AddrFamily:  new("ipv4"),
+							RouteMap:    value.ImportPolicies,
+						},
+					},
+				}, nil
+			},
+		},
+	}
 }
 
 var specVRFStaticRoutesEnforcer = &DefaultMapEnforcer[string, *dozer.SpecVRFStaticRoute]{
@@ -764,7 +759,31 @@ func loadActualVRFs(ctx context.Context, client GNMICClient, spec *dozer.Spec) e
 		return errors.Wrapf(err, "failed to unmarshal vrfs")
 	}
 
+	redistribute := &oc.SonicRouteCommon_SonicRouteCommon_ROUTE_REDISTRIBUTE{}
+	if err := client.Get(ctx, "/sonic-route-common/ROUTE_REDISTRIBUTE/ROUTE_REDISTRIBUTE_LIST", redistribute, api.DataTypeCONFIG()); err != nil {
+		return fmt.Errorf("reading vrf table connections: %w", err)
+	}
+	unmarshalActualVRFTableConnections(redistribute, spec.VRFs)
+
 	return nil
+}
+
+func unmarshalActualVRFTableConnections(ocVal *oc.SonicRouteCommon_SonicRouteCommon_ROUTE_REDISTRIBUTE, vrfs map[string]*dozer.SpecVRF) {
+	if ocVal == nil {
+		return
+	}
+
+	for key, entry := range ocVal.ROUTE_REDISTRIBUTE_LIST {
+		vrf := vrfs[key.VrfName]
+		if vrf == nil || key.DstProtocol != "bgp" || key.AddrFamily != "ipv4" {
+			continue
+		}
+		for name, src := range tableConnectionSrcProtocols {
+			if src == key.SrcProtocol {
+				vrf.TableConnections[name] = &dozer.SpecVRFTableConnection{ImportPolicies: entry.RouteMap}
+			}
+		}
+	}
 }
 
 func unmarshalOCVRFs(ocVal *oc.OpenconfigNetworkInstance_NetworkInstances) (map[string]*dozer.SpecVRF, error) {
@@ -981,38 +1000,6 @@ func unmarshalOCVRFs(ocVal *oc.OpenconfigNetworkInstance_NetworkInstances) (map[
 			}
 		}
 
-		tableConns := map[string]*dozer.SpecVRFTableConnection{}
-
-		if ocVRF.TableConnections != nil {
-			for key, tableConnection := range ocVRF.TableConnections.TableConnection {
-				if key.DstProtocol != oc.OpenconfigPolicyTypes_INSTALL_PROTOCOL_TYPE_BGP {
-					continue
-				}
-				if key.AddressFamily != oc.OpenconfigTypes_ADDRESS_FAMILY_IPV4 {
-					continue
-				}
-				if tableConnection.Config == nil {
-					continue
-				}
-
-				name := ""
-				switch key.SrcProtocol { //nolint:exhaustive
-				case oc.OpenconfigPolicyTypes_INSTALL_PROTOCOL_TYPE_DIRECTLY_CONNECTED:
-					name = dozer.SpecVRFBGPTableConnectionConnected
-				case oc.OpenconfigPolicyTypes_INSTALL_PROTOCOL_TYPE_STATIC:
-					name = dozer.SpecVRFBGPTableConnectionStatic
-				case oc.OpenconfigPolicyTypes_INSTALL_PROTOCOL_TYPE_ATTACHED_HOST:
-					name = dozer.SpecVRFBGPTableConnectionAttachedHost
-				default:
-					continue
-				}
-
-				tableConns[name] = &dozer.SpecVRFTableConnection{
-					ImportPolicies: tableConnection.Config.ImportPolicy,
-				}
-			}
-		}
-
 		staticRoutes := map[string]*dozer.SpecVRFStaticRoute{}
 
 		if ocVRF.Protocols != nil && ocVRF.Protocols.Protocol != nil {
@@ -1107,7 +1094,7 @@ func unmarshalOCVRFs(ocVal *oc.OpenconfigNetworkInstance_NetworkInstances) (map[
 			AnycastMAC:       anycastMAC,
 			Interfaces:       interfaces,
 			BGP:              bgp,
-			TableConnections: tableConns,
+			TableConnections: map[string]*dozer.SpecVRFTableConnection{},
 			StaticRoutes:     staticRoutes,
 			EVPNMH:           evpnMH,
 			EthernetSegments: es,

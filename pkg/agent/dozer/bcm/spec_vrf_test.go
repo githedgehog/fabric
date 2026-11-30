@@ -68,6 +68,52 @@ func TestSpecVRFBGPPrefixLimitModeSwitch(t *testing.T) {
 	require.Less(t, ActionWeightVRFBGPNeighborDelete, ActionWeightVRFBGPNeighborUpdate)
 }
 
+// The OpenConfig table-connections path reads nothing and deletes nothing for a VRF with "mgmt" in its name, and
+// the leftover ROUTE_REDISTRIBUTE entries then block the VRF delete (#1865)
+func TestVRFTableConnectionsMgmtVRFDelete(t *testing.T) {
+	vrf := "VrfVvpc-a-mgmt"
+	redistribute := &oc.SonicRouteCommon_SonicRouteCommon_ROUTE_REDISTRIBUTE{
+		ROUTE_REDISTRIBUTE_LIST: map[oc.SonicRouteCommon_SonicRouteCommon_ROUTE_REDISTRIBUTE_ROUTE_REDISTRIBUTE_LIST_Key]*oc.SonicRouteCommon_SonicRouteCommon_ROUTE_REDISTRIBUTE_ROUTE_REDISTRIBUTE_LIST{},
+	}
+	for _, e := range []struct {
+		vrf, src, dst string
+		routeMap      []string
+	}{
+		{vrf, "connected", "bgp", []string{"vpc-redistribute-connected--vpc-a-mgmt"}},
+		{vrf, "static", "bgp", []string{"vpc-redistribute-static--vpc-a-mgmt"}},
+		{vrf, "attached-host", "bgp", nil},
+		{vrf, "connected", "ospf", nil},
+		{"VrfVunknown", "connected", "bgp", nil},
+	} {
+		key := oc.SonicRouteCommon_SonicRouteCommon_ROUTE_REDISTRIBUTE_ROUTE_REDISTRIBUTE_LIST_Key{VrfName: e.vrf, SrcProtocol: e.src, DstProtocol: e.dst, AddrFamily: "ipv4"}
+		redistribute.ROUTE_REDISTRIBUTE_LIST[key] = &oc.SonicRouteCommon_SonicRouteCommon_ROUTE_REDISTRIBUTE_ROUTE_REDISTRIBUTE_LIST{RouteMap: e.routeMap}
+	}
+
+	actual := map[string]*dozer.SpecVRF{vrf: {TableConnections: map[string]*dozer.SpecVRFTableConnection{}}}
+	unmarshalActualVRFTableConnections(redistribute, actual)
+	require.Equal(t, map[string]*dozer.SpecVRFTableConnection{
+		dozer.SpecVRFBGPTableConnectionConnected:    {ImportPolicies: []string{"vpc-redistribute-connected--vpc-a-mgmt"}},
+		dozer.SpecVRFBGPTableConnectionStatic:       {ImportPolicies: []string{"vpc-redistribute-static--vpc-a-mgmt"}},
+		dozer.SpecVRFBGPTableConnectionAttachedHost: {},
+	}, actual[vrf].TableConnections)
+
+	actions := &ActionQueue{}
+	require.NoError(t, specVRFsEnforcer.Handle("", actual, map[string]*dozer.SpecVRF{}, actions))
+
+	deletes := []string{}
+	for _, a := range actions.actions {
+		if act := a.(*Action); act.Type == ActionTypeDelete && act.Weight == ActionWrightVRFTableConnectionDelete {
+			deletes = append(deletes, act.Path)
+		}
+	}
+	require.ElementsMatch(t, []string{
+		"/sonic-route-common/ROUTE_REDISTRIBUTE/ROUTE_REDISTRIBUTE_LIST[vrf_name=VrfVvpc-a-mgmt][src_protocol=connected][dst_protocol=bgp][addr_family=ipv4]",
+		"/sonic-route-common/ROUTE_REDISTRIBUTE/ROUTE_REDISTRIBUTE_LIST[vrf_name=VrfVvpc-a-mgmt][src_protocol=static][dst_protocol=bgp][addr_family=ipv4]",
+		"/sonic-route-common/ROUTE_REDISTRIBUTE/ROUTE_REDISTRIBUTE_LIST[vrf_name=VrfVvpc-a-mgmt][src_protocol=attached-host][dst_protocol=bgp][addr_family=ipv4]",
+	}, deletes)
+	require.Less(t, ActionWrightVRFTableConnectionDelete, ActionWeightVRFBaseDelete)
+}
+
 // SONiC returns AS numbers as strings once the BGP instance uses a dotted notation
 func TestUnmarshalOCVRFsDottedAS(t *testing.T) {
 	ocVal := &oc.OpenconfigNetworkInstance_NetworkInstances{
