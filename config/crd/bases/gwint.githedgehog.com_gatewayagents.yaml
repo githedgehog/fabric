@@ -934,6 +934,70 @@ spec:
                       collection of data from the dataplane API
                     format: date-time
                     type: string
+                  loadBalancers:
+                    additionalProperties:
+                      description: LoadBalancerStatus is the status of a load balancer
+                        as seen by one gateway
+                      properties:
+                        listeners:
+                          additionalProperties:
+                            description: LoadBalancerListenerStatus is the status
+                              of a listener of a load balancer
+                            properties:
+                              backends:
+                                additionalProperties:
+                                  description: LoadBalancerBackendStatus is the status
+                                    of a backend of a listener
+                                  properties:
+                                    connections:
+                                      description: Connections are the connections
+                                        to the backend through this gateway
+                                      properties:
+                                        closing:
+                                          description: Closing is the number of connections
+                                            being closed
+                                          format: int64
+                                          type: integer
+                                        established:
+                                          description: Established is the number of
+                                            established connections
+                                          format: int64
+                                          type: integer
+                                        halfOpen:
+                                          description: HalfOpen is the number of connections
+                                            being opened
+                                          format: int64
+                                          type: integer
+                                      type: object
+                                    health:
+                                      description: Health is the health of the backend
+                                        as probed by this gateway
+                                      enum:
+                                      - unknown
+                                      - healthy
+                                      - unhealthy
+                                      type: string
+                                    lastTransitionTime:
+                                      description: LastTransitionTime is when the
+                                        health last changed
+                                      format: date-time
+                                      type: string
+                                    reason:
+                                      description: Reason is why the last probe failed,
+                                        empty when healthy
+                                      type: string
+                                  type: object
+                                description: Backends is the status of the backends
+                                  where key is "vpc/ip:port", see LoadBalancerBackendKey
+                                type: object
+                            type: object
+                          description: Listeners is the status of the listeners where
+                            key is the listener name
+                          type: object
+                      type: object
+                    description: LoadBalancers is the status of the load balancers
+                      as seen by this gateway, where key is the load balancer name
+                    type: object
                   peerings:
                     additionalProperties:
                       description: PeeringStatus represents the status of a peering

@@ -2414,8 +2414,97 @@ _Appears in:_
 | `vpcs` _object (keys:string, values:[VPCStatus](#vpcstatus))_ | VPCs is the status of the VPCs where key is the vpc (vpcinfo) name |  |  |
 | `peerings` _object (keys:string, values:[PeeringStatus](#peeringstatus))_ | Peerings is the status of the VPCs peerings where key is VPC1->VPC2 and data is for one direction only |  |  |
 | `bgp` _[BGPStatus](#bgpstatus)_ | BGP is BGP status |  |  |
+| `loadBalancers` _object (keys:string, values:[LoadBalancerStatus](#loadbalancerstatus))_ | LoadBalancers is the status of the load balancers as seen by this gateway, where key is the load balancer name |  |  |
 
 
+#### LoadBalancerBackendHealth
+
+_Underlying type:_ _string_
+
+LoadBalancerBackendHealth is the health of a backend as probed by one gateway
+
+_Validation:_
+- Enum: [unknown healthy unhealthy]
+
+_Appears in:_
+- [LoadBalancerBackendStatus](#loadbalancerbackendstatus)
+
+| Field | Description |
+| --- | --- |
+| `unknown` | LoadBalancerBackendUnknown is a backend not probed yet<br /> |
+| `healthy` |  |
+| `unhealthy` |  |
+
+
+#### LoadBalancerBackendStatus
+
+
+
+LoadBalancerBackendStatus is the status of a backend of a listener
+
+
+
+_Appears in:_
+- [LoadBalancerListenerStatus](#loadbalancerlistenerstatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `health` _[LoadBalancerBackendHealth](#loadbalancerbackendhealth)_ | Health is the health of the backend as probed by this gateway |  | Enum: [unknown healthy unhealthy] <br /> |
+| `reason` _string_ | Reason is why the last probe failed, empty when healthy |  |  |
+| `lastTransitionTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | LastTransitionTime is when the health last changed |  |  |
+| `connections` _[LoadBalancerConnections](#loadbalancerconnections)_ | Connections are the connections to the backend through this gateway |  |  |
+
+
+#### LoadBalancerConnections
+
+
+
+LoadBalancerConnections counts the TCP connections to a backend by state
+
+
+
+_Appears in:_
+- [LoadBalancerBackendStatus](#loadbalancerbackendstatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `established` _integer_ | Established is the number of established connections |  |  |
+| `halfOpen` _integer_ | HalfOpen is the number of connections being opened |  |  |
+| `closing` _integer_ | Closing is the number of connections being closed |  |  |
+
+
+
+
+#### LoadBalancerListenerStatus
+
+
+
+LoadBalancerListenerStatus is the status of a listener of a load balancer
+
+
+
+_Appears in:_
+- [LoadBalancerStatus](#loadbalancerstatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `backends` _object (keys:string, values:[LoadBalancerBackendStatus](#loadbalancerbackendstatus))_ | Backends is the status of the backends where key is "vpc/ip:port", see LoadBalancerBackendKey |  |  |
+
+
+#### LoadBalancerStatus
+
+
+
+LoadBalancerStatus is the status of a load balancer as seen by one gateway
+
+
+
+_Appears in:_
+- [GatewayState](#gatewaystate)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `listeners` _object (keys:string, values:[LoadBalancerListenerStatus](#loadbalancerlistenerstatus))_ | Listeners is the status of the listeners where key is the listener name |  |  |
 
 
 #### PeeringStatus

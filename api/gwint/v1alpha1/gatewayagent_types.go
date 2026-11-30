@@ -4,6 +4,8 @@
 package v1alpha1
 
 import (
+	"fmt"
+
 	gwapi "go.githedgehog.com/fabric/api/gateway/v1alpha1"
 	kmetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -91,6 +93,8 @@ type GatewayState struct {
 	Peerings map[string]PeeringStatus `json:"peerings,omitempty"`
 	// BGP is BGP status
 	BGP BGPStatus `json:"bgp,omitempty"`
+	// LoadBalancers is the status of the load balancers as seen by this gateway, where key is the load balancer name
+	LoadBalancers map[string]LoadBalancerStatus `json:"loadBalancers,omitempty"`
 }
 
 // DataplaneStatus represents the status of the dataplane
@@ -125,6 +129,56 @@ type PeeringStatus struct {
 	BytesPerSecond float64 `json:"bps,omitempty"`
 	// PktsPerSecond is the number of packets sent per second on the peering
 	PktsPerSecond float64 `json:"pps,omitempty"`
+}
+
+// LoadBalancerStatus is the status of a load balancer as seen by one gateway
+type LoadBalancerStatus struct {
+	// Listeners is the status of the listeners where key is the listener name
+	Listeners map[string]LoadBalancerListenerStatus `json:"listeners,omitempty"`
+}
+
+// LoadBalancerListenerStatus is the status of a listener of a load balancer
+type LoadBalancerListenerStatus struct {
+	// Backends is the status of the backends where key is "vpc/ip:port", see LoadBalancerBackendKey
+	Backends map[string]LoadBalancerBackendStatus `json:"backends,omitempty"`
+}
+
+// LoadBalancerBackendHealth is the health of a backend as probed by one gateway
+// +kubebuilder:validation:Enum=unknown;healthy;unhealthy
+type LoadBalancerBackendHealth string
+
+const (
+	// LoadBalancerBackendUnknown is a backend not probed yet
+	LoadBalancerBackendUnknown   LoadBalancerBackendHealth = "unknown"
+	LoadBalancerBackendHealthy   LoadBalancerBackendHealth = "healthy"
+	LoadBalancerBackendUnhealthy LoadBalancerBackendHealth = "unhealthy"
+)
+
+// LoadBalancerBackendStatus is the status of a backend of a listener
+type LoadBalancerBackendStatus struct {
+	// Health is the health of the backend as probed by this gateway
+	Health LoadBalancerBackendHealth `json:"health,omitempty"`
+	// Reason is why the last probe failed, empty when healthy
+	Reason string `json:"reason,omitempty"`
+	// LastTransitionTime is when the health last changed
+	LastTransitionTime kmetav1.Time `json:"lastTransitionTime,omitempty"`
+	// Connections are the connections to the backend through this gateway
+	Connections LoadBalancerConnections `json:"connections,omitempty"`
+}
+
+// LoadBalancerConnections counts the TCP connections to a backend by state
+type LoadBalancerConnections struct {
+	// Established is the number of established connections
+	Established uint64 `json:"established,omitempty"`
+	// HalfOpen is the number of connections being opened
+	HalfOpen uint64 `json:"halfOpen,omitempty"`
+	// Closing is the number of connections being closed
+	Closing uint64 `json:"closing,omitempty"`
+}
+
+// LoadBalancerBackendKey is the key of a backend in LoadBalancerListenerStatus.Backends
+func LoadBalancerBackendKey(vpc, ip string, port uint16) string {
+	return fmt.Sprintf("%s/%s:%d", vpc, ip, port)
 }
 
 // BGPStatus represents BGP status across VRFs, derived from BMP/FRR.
