@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"go.githedgehog.com/fabric/api/meta"
-	vpcapi "go.githedgehog.com/fabric/api/vpc/v1beta1"
+	"go.githedgehog.com/fabric/api/vpc/v1beta1"
 	wiringapi "go.githedgehog.com/fabric/api/wiring/v1beta1"
 	kapierrors "k8s.io/apimachinery/pkg/api/errors"
 	kmetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -25,7 +25,7 @@ import (
 
 const (
 	// LoadBalancerPeerPrefix marks a load balancer as a GatewayPeering member, as "ext." marks an External
-	LoadBalancerPeerPrefix = vpcapi.LoadBalancerPeerPrefix
+	LoadBalancerPeerPrefix = v1beta1.LoadBalancerPeerPrefix
 	// MaxLoadBalancerNameLength keeps "lb.<name>" within the 63 characters of a label name
 	MaxLoadBalancerNameLength = 60
 
@@ -261,7 +261,7 @@ func (lb *GatewayLoadBalancer) Default() {
 		lb.Spec.GatewayGroup = DefaultGatewayGroup
 	}
 	if lb.Spec.IPv4Namespace == "" {
-		lb.Spec.IPv4Namespace = vpcapi.DefaultIPv4Namespace
+		lb.Spec.IPv4Namespace = v1beta1.DefaultIPv4Namespace
 	}
 
 	for idx := range lb.Spec.Listeners {
@@ -298,14 +298,14 @@ func (lb *GatewayLoadBalancer) Default() {
 
 	wiringapi.CleanupFabricLabels(lb.Labels)
 	for key := range lb.Labels {
-		if strings.HasPrefix(key, ListLabelPrefix("vpc")) || strings.HasPrefix(key, vpcapi.LabelIPv4NS) {
+		if strings.HasPrefix(key, ListLabelPrefix("vpc")) || strings.HasPrefix(key, v1beta1.LabelIPv4NS) {
 			delete(lb.Labels, key)
 		}
 	}
 
 	lb.Labels[wiringapi.ListLabelFabric(lb.Spec.Topology.Fabric)] = ListLabelValue
 	wiringapi.SetTopologyAnnotation(lb, lb.Spec.Topology.Fabric)
-	lb.Labels[vpcapi.LabelIPv4NS] = lb.Spec.IPv4Namespace
+	lb.Labels[v1beta1.LabelIPv4NS] = lb.Spec.IPv4Namespace
 	// so that a VPC can find the load balancers with backends in it
 	for _, vpc := range lb.BackendVPCs() {
 		lb.Labels[ListLabelVPC(vpc)] = ListLabelValue
@@ -383,7 +383,7 @@ func (lb *GatewayLoadBalancer) validateAgainst(ctx context.Context, kube kclient
 		}
 	}
 
-	ns := &vpcapi.IPv4Namespace{}
+	ns := &v1beta1.IPv4Namespace{}
 	if err := kube.Get(ctx, ktypes.NamespacedName{Name: lb.Spec.IPv4Namespace, Namespace: lb.Namespace}, ns); err != nil {
 		if kapierrors.IsNotFound(err) {
 			return fmt.Errorf("IPv4Namespace %s not found", lb.Spec.IPv4Namespace) //nolint:err113
@@ -409,9 +409,9 @@ func (lb *GatewayLoadBalancer) validateAgainst(ctx context.Context, kube kclient
 		}
 	}
 
-	inNamespace := kclient.MatchingLabels{vpcapi.LabelIPv4NS: ns.Name}
+	inNamespace := kclient.MatchingLabels{v1beta1.LabelIPv4NS: ns.Name}
 
-	vpcs := &vpcapi.VPCList{}
+	vpcs := &v1beta1.VPCList{}
 	if err := kube.List(ctx, vpcs, inNamespace); err != nil {
 		return fmt.Errorf("listing VPCs: %w", err)
 	}
@@ -441,10 +441,10 @@ func (lb *GatewayLoadBalancer) validateAgainst(ctx context.Context, kube kclient
 }
 
 // validateBackendsAgainst checks every backend against its VPC
-func (lb *GatewayLoadBalancer) validateBackendsAgainst(ctx context.Context, kube kclient.Reader, group *GatewayGroup, ns *vpcapi.IPv4Namespace) error {
-	vpcs := map[string]*vpcapi.VPC{}
+func (lb *GatewayLoadBalancer) validateBackendsAgainst(ctx context.Context, kube kclient.Reader, group *GatewayGroup, ns *v1beta1.IPv4Namespace) error {
+	vpcs := map[string]*v1beta1.VPC{}
 	for _, name := range lb.BackendVPCs() {
-		vpc := &vpcapi.VPC{}
+		vpc := &v1beta1.VPC{}
 		if err := kube.Get(ctx, ktypes.NamespacedName{Name: name, Namespace: lb.Namespace}, vpc); err != nil {
 			if kapierrors.IsNotFound(err) {
 				return fmt.Errorf("backend VPC %s not found", name) //nolint:err113
@@ -486,7 +486,7 @@ func (lb *GatewayLoadBalancer) validateBackendsAgainst(ctx context.Context, kube
 
 // CheckProbeCIDRsOutsideVPC checks that the probe sources of the group can't take an address of the VPC, as they are
 // advertised into it
-func CheckProbeCIDRsOutsideVPC(group *GatewayGroup, vpc *vpcapi.VPC) error {
+func CheckProbeCIDRsOutsideVPC(group *GatewayGroup, vpc *v1beta1.VPC) error {
 	if group.Spec.LoadBalancer == nil {
 		return nil
 	}
@@ -510,7 +510,7 @@ func CheckProbeCIDRsOutsideVPC(group *GatewayGroup, vpc *vpcapi.VPC) error {
 }
 
 // IsInIPv4Namespace tells if addr is inside one of the subnets of the IPv4Namespace
-func IsInIPv4Namespace(addr netip.Addr, ns *vpcapi.IPv4Namespace) (bool, error) {
+func IsInIPv4Namespace(addr netip.Addr, ns *v1beta1.IPv4Namespace) (bool, error) {
 	for _, subnet := range ns.Spec.Subnets {
 		prefix, err := netip.ParsePrefix(subnet)
 		if err != nil {
@@ -525,7 +525,7 @@ func IsInIPv4Namespace(addr netip.Addr, ns *vpcapi.IPv4Namespace) (bool, error) 
 }
 
 // VPCPrefixes returns the subnets of a VPC and the extra prefixes of its hostBGP subnets
-func VPCPrefixes(vpc *vpcapi.VPC) ([]netip.Prefix, error) {
+func VPCPrefixes(vpc *v1beta1.VPC) ([]netip.Prefix, error) {
 	prefixes := []netip.Prefix{}
 	for name, subnet := range vpc.Spec.Subnets {
 		if subnet == nil {
@@ -550,7 +550,7 @@ func VPCPrefixes(vpc *vpcapi.VPC) ([]netip.Prefix, error) {
 
 // CheckBackendAddress checks that ip is a host of one of the VPC's subnets: not its network, broadcast or gateway
 // address
-func CheckBackendAddress(vpc *vpcapi.VPC, ip string) error {
+func CheckBackendAddress(vpc *v1beta1.VPC, ip string) error {
 	addr, err := netip.ParseAddr(ip)
 	if err != nil {
 		return fmt.Errorf("parsing %q: %w", ip, err)

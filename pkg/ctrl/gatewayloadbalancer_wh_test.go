@@ -108,15 +108,6 @@ func (w *lbWorld) kube(t *testing.T, objs ...kclient.Object) kclient.Client {
 	return fake.NewClientBuilder().WithScheme(scheme).WithObjects(all...).Build()
 }
 
-func requireErr(t *testing.T, err error, want string) {
-	t.Helper()
-	if want == "" {
-		require.NoError(t, err)
-	} else {
-		require.ErrorContains(t, err, want)
-	}
-}
-
 func TestGatewayLoadBalancerCreate(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
@@ -237,7 +228,11 @@ func TestGatewayLoadBalancerCreate(t *testing.T) {
 			wh := &GatewayLoadBalancerWebhook{Reader: w.kube(t, objs...), cfg: w.cfg}
 
 			_, err := wh.ValidateCreate(t.Context(), tt.lb)
-			requireErr(t, err, tt.err)
+			if tt.err != "" {
+				require.ErrorContains(t, err, tt.err)
+			} else {
+				require.NoError(t, err)
+			}
 		})
 	}
 }
@@ -282,7 +277,11 @@ func TestGatewayLoadBalancerUpdateAndDelete(t *testing.T) {
 			tt.mod(newLB)
 			newLB.Default()
 			_, err := wh.ValidateUpdate(t.Context(), lb, newLB)
-			requireErr(t, err, tt.err)
+			if tt.err != "" {
+				require.ErrorContains(t, err, tt.err)
+			} else {
+				require.NoError(t, err)
+			}
 		})
 	}
 

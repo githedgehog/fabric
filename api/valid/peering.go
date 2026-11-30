@@ -28,7 +28,7 @@ func Peering(ctx context.Context, kube kclient.Reader, checkPeering kclient.Obje
 	checkName := checkPeering.GetName()
 	checkNs := checkPeering.GetNamespace()
 
-	var vpcs, exts []string
+	var vpcs, exts, lbs []string
 	switch peering := any(checkPeering).(type) {
 	case *vpcapi.VPCPeering:
 		vpc1, vpc2, err := peering.Spec.VPCs()
@@ -43,6 +43,9 @@ func Peering(ctx context.Context, kube kclient.Reader, checkPeering kclient.Obje
 		for vpc := range peering.Spec.Peering {
 			if ext, ok := strings.CutPrefix(vpc, gwapi.VPCInfoExtPrefix); ok {
 				exts = append(exts, ext)
+			} else if strings.HasPrefix(vpc, gwapi.LoadBalancerPeerPrefix) {
+				// a load balancer has no switch-level peerings, only GatewayPeerings are checked for it
+				lbs = append(lbs, vpc)
 			} else {
 				vpcs = append(vpcs, vpc)
 			}
@@ -51,8 +54,8 @@ func Peering(ctx context.Context, kube kclient.Reader, checkPeering kclient.Obje
 		return fmt.Errorf("unexpected peering type %T for %q", checkPeering, checkName) //nolint:err113
 	}
 
-	if len(vpcs)+len(exts) != 2 {
-		return fmt.Errorf("invalid peering %q: expected exactly 2 unique vpcs/externals, got %d + %d", checkName, len(vpcs), len(exts)) //nolint:err113
+	if len(vpcs)+len(exts)+len(lbs) != 2 {
+		return fmt.Errorf("invalid peering %q: expected exactly 2 unique vpcs/externals/load balancers, got %d + %d + %d", checkName, len(vpcs), len(exts), len(lbs)) //nolint:err113
 	}
 
 	slices.Sort(vpcs)
@@ -106,6 +109,9 @@ func Peering(ctx context.Context, kube kclient.Reader, checkPeering kclient.Obje
 		for _, ext := range exts {
 			labels[gwapi.ListLabelVPC(gwapi.VPCInfoExtPrefix+ext)] = gwapi.ListLabelValue
 		}
+		for _, lb := range lbs {
+			labels[gwapi.ListLabelVPC(lb)] = gwapi.ListLabelValue
+		}
 		if err := kube.List(ctx, gwPeers, labels); err != nil {
 			return fmt.Errorf("failed to list GatewayPeerings: %w", err)
 		}
@@ -115,7 +121,7 @@ func Peering(ctx context.Context, kube kclient.Reader, checkPeering kclient.Obje
 				continue
 			}
 
-			return fmt.Errorf("GatewayPeering %q already exists for VPCs %s", peer.Name, strings.Join(append(vpcs, exts...), ", ")) //nolint:err113
+			return fmt.Errorf("GatewayPeering %q already exists for VPCs %s", peer.Name, strings.Join(slices.Concat(vpcs, exts, lbs), ", ")) //nolint:err113
 		}
 	}
 

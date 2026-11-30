@@ -441,33 +441,6 @@ func BuildGatewayAgent(ctx context.Context, kube kclient.Reader, cfg *meta.Fabri
 		}
 	}
 
-	// peerings have no domain of their own, only the ones of the VPCs in the gateway's domain are kept below
-	peeringList := &gwapi.GatewayPeeringList{}
-	if err := kube.List(ctx, peeringList, inFabric); err != nil {
-		return nil, fmt.Errorf("listing peerings: %w", err)
-	}
-	peerings := map[string]gwintapi.PeeringSpecAnn{}
-	for _, peering := range peeringList.Items {
-		missingVPC := false
-
-		for peerVPC := range peering.Spec.Peering {
-			if _, exists := vpcs[peerVPC]; !exists {
-				// expected for the peerings of the VPCs in the other domains of the fabric
-				slog.Debug("Peered VPC not found while building gateway agent, skipping", "gateway", gw.Name, "peering", peering.Name, "vpc", peerVPC, "ns", peering.Namespace)
-
-				missingVPC = true
-
-				break
-			}
-		}
-
-		if missingVPC {
-			continue
-		}
-
-		peerings[peering.Name] = gwintapi.PeeringSpecAnn{PeeringSpec: peering.Spec, Annotations: agentAnnotations(peering.Annotations)}
-	}
-
 	// only the load balancers of the gateway's own groups, as it probes and serves them
 	lbList := &gwapi.GatewayLoadBalancerList{}
 	if err := kube.List(ctx, lbList, inFabric); err != nil {
@@ -495,6 +468,43 @@ func BuildGatewayAgent(ctx context.Context, kube kclient.Reader, cfg *meta.Fabri
 		}
 
 		lbs[lb.Name] = gwintapi.LoadBalancerData{GatewayLoadBalancerSpec: lb.Spec}
+	}
+
+	// peerings have no domain of their own, only the ones of the VPCs in the gateway's domain are kept below
+	peeringList := &gwapi.GatewayPeeringList{}
+	if err := kube.List(ctx, peeringList, inFabric); err != nil {
+		return nil, fmt.Errorf("listing peerings: %w", err)
+	}
+	peerings := map[string]gwintapi.PeeringSpecAnn{}
+	for _, peering := range peeringList.Items {
+		missingVPC := false
+
+		for peerVPC := range peering.Spec.Peering {
+			// a load-balancer member is served only by the gateways of the load balancer's group
+			if lbName, isLB := strings.CutPrefix(peerVPC, gwapi.LoadBalancerPeerPrefix); isLB {
+				if _, exists := lbs[lbName]; !exists {
+					missingVPC = true
+
+					break
+				}
+
+				continue
+			}
+			if _, exists := vpcs[peerVPC]; !exists {
+				// expected for the peerings of the VPCs in the other domains of the fabric
+				slog.Debug("Peered VPC not found while building gateway agent, skipping", "gateway", gw.Name, "peering", peering.Name, "vpc", peerVPC, "ns", peering.Namespace)
+
+				missingVPC = true
+
+				break
+			}
+		}
+
+		if missingVPC {
+			continue
+		}
+
+		peerings[peering.Name] = gwintapi.PeeringSpecAnn{PeeringSpec: peering.Spec, Annotations: agentAnnotations(peering.Annotations)}
 	}
 
 	comms := map[string]string{}

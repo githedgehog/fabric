@@ -39,6 +39,10 @@ func gwExt(ext string) string {
 	return gwapi.VPCInfoExtPrefix + ext
 }
 
+func gwLB(lb string) string {
+	return gwapi.LoadBalancerPeerPrefix + lb
+}
+
 func vpcPeering(vpc1, vpc2 string, nameOverride ...string) *vpcapi.VPCPeering {
 	peering := &vpcapi.VPCPeering{
 		Name: peeringName(vpc1, vpc2, nameOverride...),
@@ -110,6 +114,18 @@ func TestValidatePeering(t *testing.T) {
 			name:    "gw-peering-ext-no-conflict",
 			check:   checkPeering(gwPeering("vpc-1", gwExt("ext-1"))),
 			objects: []kclient.Object{gwPeering("vpc-1", gwExt("ext-2"))},
+		},
+		{
+			// a VPC with a VPCPeering may still be a client of a load balancer
+			name:    "gw-peering-lb-no-conflict",
+			check:   checkPeering(gwPeering("vpc-1", gwLB("web"))),
+			objects: []kclient.Object{gwPeering("vpc-1", gwLB("dns")), vpcPeering("vpc-1", "vpc-2")},
+		},
+		{
+			name:    "gw-peering-lb-conflicting-gw-peering",
+			check:   checkPeering(gwPeering("vpc-1", gwLB("web"))),
+			objects: []kclient.Object{gwPeering(gwLB("web"), "vpc-1", "other-name")},
+			err:     true,
 		},
 		{
 			name:    "vpc-peering-update-self",

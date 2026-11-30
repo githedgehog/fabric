@@ -1360,3 +1360,347 @@ func TestPeeringGroupWithoutDomain(t *testing.T) {
 	peering.Default()
 	require.ErrorContains(t, peering.Validate(t.Context(), kube, nil), "gateway group default has no domain")
 }
+
+// otherGroup is a gateway group other than the default one
+const otherGroup = "other"
+
+func generateLoadBalancerPeering(name string, f ...func(p *GatewayPeering)) *GatewayPeering {
+	peering := withName(name, &GatewayPeering{
+		Spec: PeeringSpec{
+			GatewayGroup: DefaultGatewayGroup,
+			Peering: map[string]*PeeringEntry{
+				"vpc-1": {
+					Expose: []PeeringEntryExpose{
+						{
+							IPs: []PeeringEntryIP{
+								{
+									CIDR: "10.0.1.0/24",
+								},
+							},
+						},
+					},
+				},
+				"lb.web": {},
+			},
+		},
+	})
+	peering.Default()
+
+	for _, fn := range f {
+		fn(peering)
+	}
+
+	return peering
+}
+
+func TestValidateLoadBalancerMemberNoKube(t *testing.T) {
+	presentAs := func(cidr string, nat *PeeringNAT) func(p *GatewayPeering) {
+		return func(p *GatewayPeering) {
+			p.Spec.Peering["lb.web"].Expose = []PeeringEntryExpose{{As: []PeeringEntryAs{{CIDR: cidr}}, NAT: nat}}
+		}
+	}
+	static := &PeeringNAT{Static: &PeeringNATStatic{}}
+
+	for _, tt := range []struct {
+		name    string
+		peering *GatewayPeering
+		err     bool
+	}{
+		{
+			name:    "client and load balancer",
+			peering: generateLoadBalancerPeering("lb-member"),
+		},
+		{
+			name: "listeners",
+			peering: generateLoadBalancerPeering("lb-listeners", func(p *GatewayPeering) {
+				p.Spec.Peering["lb.web"].Listeners = []string{"http", "ssh"}
+			}),
+		},
+		{
+			name:    "presented as another address",
+			peering: generateLoadBalancerPeering("lb-as", presentAs("10.99.0.5/32", static)),
+		},
+		{
+			name: "two load balancers",
+			peering: generateLoadBalancerPeering("lb-two", func(p *GatewayPeering) {
+				delete(p.Spec.Peering, "vpc-1")
+				p.Spec.Peering["lb.dns"] = &PeeringEntry{}
+			}),
+			err: true,
+		},
+		{
+			name: "duplicate listener",
+			peering: generateLoadBalancerPeering("lb-dup-listener", func(p *GatewayPeering) {
+				p.Spec.Peering["lb.web"].Listeners = []string{"http", "http"}
+			}),
+			err: true,
+		},
+		{
+			name: "listeners on the client",
+			peering: generateLoadBalancerPeering("lb-client-listeners", func(p *GatewayPeering) {
+				p.Spec.Peering["vpc-1"].Listeners = []string{"http"}
+			}),
+			err: true,
+		},
+		{
+			name: "listeners without a load balancer",
+			peering: generatePeering("no-lb-listeners", func(p *GatewayPeering) {
+				p.Spec.Peering["vpc-2"].Listeners = []string{"http"}
+			}),
+			err: true,
+		},
+		{
+			name: "load balancer exposing ips",
+			peering: generateLoadBalancerPeering("lb-ips", func(p *GatewayPeering) {
+				p.Spec.Peering["lb.web"].Expose = []PeeringEntryExpose{{IPs: []PeeringEntryIP{{CIDR: "10.0.2.0/24"}}}}
+			}),
+			err: true,
+		},
+		{
+			name:    "presented as a prefix",
+			peering: generateLoadBalancerPeering("lb-as-prefix", presentAs("10.99.0.0/24", static)),
+			err:     true,
+		},
+		{
+			name:    "presented without static NAT",
+			peering: generateLoadBalancerPeering("lb-as-masquerade", presentAs("10.99.0.5/32", &PeeringNAT{Masquerade: &PeeringNATMasquerade{}})),
+			err:     true,
+		},
+		{
+			name: "client with masquerade",
+			peering: generateLoadBalancerPeering("lb-client-masquerade", func(p *GatewayPeering) {
+				p.Spec.Peering["vpc-1"].Expose[0].As = []PeeringEntryAs{{CIDR: "192.168.0.1/32"}}
+				p.Spec.Peering["vpc-1"].Expose[0].NAT = &PeeringNAT{Masquerade: &PeeringNATMasquerade{}}
+			}),
+			err: true,
+		},
+		{
+			name: "ACL from the load balancer",
+			peering: generateLoadBalancerPeering("lb-acl", func(p *GatewayPeering) {
+				p.Spec.ACL = &PeeringACL{Rules: []PeeringACLRule{{From: "lb.web", Action: ACLActionDeny}}}
+			}),
+			err: true,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.peering.Default()
+			err := tt.peering.Validate(t.Context(), nil, nil)
+			if tt.err {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
+func TestValidateLoadBalancerPeering(t *testing.T) {
+	gwGroup := withName(DefaultGatewayGroup, &GatewayGroup{})
+	gwGroupOther := withName(otherGroup, &GatewayGroup{})
+	vpc1 := withName("vpc-1", &vpcv1beta1.VPC{
+		Spec: vpcv1beta1.VPCSpec{
+			Subnets: map[string]*vpcv1beta1.VPCSubnet{
+				"sub1": {Subnet: "10.0.1.0/24"},
+			},
+		},
+	})
+	vpc2 := withName("vpc-2", &vpcv1beta1.VPC{
+		Spec: vpcv1beta1.VPCSpec{
+			Subnets: map[string]*vpcv1beta1.VPCSubnet{
+				"sub1": {Subnet: "10.0.2.0/24"},
+			},
+		},
+	})
+	// a client in another namespace, where web2 shares the VIP of web
+	vpcTenant := withName("vpc-t", &vpcv1beta1.VPC{
+		Spec: vpcv1beta1.VPCSpec{
+			IPv4Namespace: "tenant-x",
+			Subnets: map[string]*vpcv1beta1.VPCSubnet{
+				"sub1": {Subnet: "10.0.1.0/24"},
+			},
+		},
+	})
+	web := withName("web", &GatewayLoadBalancer{
+		Spec: GatewayLoadBalancerSpec{
+			VIP: "144.100.0.5",
+			Listeners: []LoadBalancerListener{
+				{
+					Name:     "http",
+					Port:     8080,
+					Protocol: LoadBalancerProtocol{TCP: &LoadBalancerTCP{}},
+					Backends: []LoadBalancerBackend{{VPC: "vpc-2", IP: "10.0.2.5", Port: 8080}},
+				},
+			},
+		},
+	})
+	web2 := web.DeepCopy()
+	web2.Name = "web2"
+	web2.Spec.IPv4Namespace = "tenant-x"
+	web2.Spec.Listeners[0].Backends = []LoadBalancerBackend{{VPC: "vpc-t", IP: "10.0.1.5", Port: 8080}}
+	vpcPeering := withName("vpc-1--vpc-2", &vpcv1beta1.VPCPeering{
+		Spec: vpcv1beta1.VPCPeeringSpec{
+			Permit: []map[string]vpcv1beta1.VPCPeer{{"vpc-1": {}, "vpc-2": {}}},
+		},
+	})
+	peering12 := generatePeering("vpc-1--vpc-2")
+	peering12Other := generatePeering("vpc-1--vpc-2", func(p *GatewayPeering) { p.Spec.GatewayGroup = otherGroup })
+	peeringWeb := generateLoadBalancerPeering("vpc-1--web")
+
+	clientAs := func(client, cidr string) func(p *GatewayPeering) {
+		return func(p *GatewayPeering) {
+			p.Spec.Peering[client].Expose[0].As = []PeeringEntryAs{{CIDR: cidr}}
+			p.Spec.Peering[client].Expose[0].NAT = &PeeringNAT{Static: &PeeringNATStatic{}}
+		}
+	}
+	member := func(name string) func(p *GatewayPeering) {
+		return func(p *GatewayPeering) {
+			delete(p.Spec.Peering, "lb.web")
+			p.Spec.Peering[name] = &PeeringEntry{}
+		}
+	}
+	client := func(name string) func(p *GatewayPeering) {
+		return func(p *GatewayPeering) {
+			p.Spec.Peering[name] = p.Spec.Peering["vpc-1"]
+			delete(p.Spec.Peering, "vpc-1")
+		}
+	}
+
+	// stored objects have been defaulted by the mutating webhook
+	for _, obj := range []interface{ Default() }{gwGroup, gwGroupOther, vpc1, vpc2, vpcTenant, web, web2, vpcPeering} {
+		obj.Default()
+	}
+	fabric := withName(wiringapi.DefaultFabric, &wiringapi.Fabric{Spec: wiringapi.FabricSpec{Domains: map[string]wiringapi.FabricDomainSpec{
+		wiringapi.DefaultFabricDomain: {SpineASN: 65100, GatewayASN: 65101},
+	}}})
+	base := []kclient.Object{gwGroup, vpc1, vpc2, vpcTenant, web, web2}
+
+	tests := []struct {
+		name    string
+		peering *GatewayPeering
+		objs    []kclient.Object
+		err     bool
+	}{
+		{
+			name:    "client of a load balancer",
+			peering: generateLoadBalancerPeering("vpc-1--web"),
+			objs:    base,
+		},
+		{
+			name: "client of a listener",
+			peering: generateLoadBalancerPeering("vpc-1--web", func(p *GatewayPeering) {
+				p.Spec.Peering["lb.web"].Listeners = []string{"http"}
+			}),
+			objs: base,
+		},
+		{
+			name:    "load balancer not found",
+			peering: generateLoadBalancerPeering("vpc-1--dns", member("lb.dns")),
+			objs:    base,
+			err:     true,
+		},
+		{
+			name: "unknown listener",
+			peering: generateLoadBalancerPeering("vpc-1--web", func(p *GatewayPeering) {
+				p.Spec.Peering["lb.web"].Listeners = []string{"ssh"}
+			}),
+			objs: base,
+			err:  true,
+		},
+		{
+			name:    "another gateway group",
+			peering: generateLoadBalancerPeering("vpc-1--web", func(p *GatewayPeering) { p.Spec.GatewayGroup = otherGroup }),
+			objs:    append([]kclient.Object{gwGroupOther}, base...),
+			err:     true,
+		},
+		{
+			name: "hairpin",
+			peering: generateLoadBalancerPeering("vpc-2--web", client("vpc-2"), func(p *GatewayPeering) {
+				p.Spec.Peering["vpc-2"].Expose[0].IPs[0].CIDR = "10.0.2.0/24"
+			}),
+			objs: base,
+			err:  true,
+		},
+		{
+			name:    "VPCPeering with a backend VPC",
+			peering: generateLoadBalancerPeering("vpc-1--web"),
+			objs:    append([]kclient.Object{vpcPeering}, base...),
+			err:     true,
+		},
+		{
+			name:    "ordinary peering with a backend VPC on the same group",
+			peering: generateLoadBalancerPeering("vpc-1--web"),
+			objs:    append([]kclient.Object{peering12}, base...),
+		},
+		{
+			name:    "ordinary peering with a backend VPC on another group",
+			peering: generateLoadBalancerPeering("vpc-1--web"),
+			objs:    append([]kclient.Object{gwGroupOther, peering12Other}, base...),
+			err:     true,
+		},
+		{
+			name:    "client in another namespace",
+			peering: generateLoadBalancerPeering("vpc-t--web", client("vpc-t")),
+			objs:    base,
+			err:     true,
+		},
+		{
+			name:    "client in another namespace behind static as",
+			peering: generateLoadBalancerPeering("vpc-t--web", client("vpc-t"), clientAs("vpc-t", "192.168.10.0/24")),
+			objs:    base,
+		},
+		{
+			name:    "client as taken in the load balancer's namespace",
+			peering: generateLoadBalancerPeering("vpc-t--web", client("vpc-t"), clientAs("vpc-t", "10.0.2.0/24")),
+			objs:    base,
+			err:     true,
+		},
+		{
+			name: "presented inside a VPC of the client's namespace",
+			peering: generateLoadBalancerPeering("vpc-1--web", func(p *GatewayPeering) {
+				p.Spec.Peering["lb.web"].Expose = []PeeringEntryExpose{{
+					As:  []PeeringEntryAs{{CIDR: "10.0.2.200/32"}},
+					NAT: &PeeringNAT{Static: &PeeringNATStatic{}},
+				}}
+			}),
+			objs: base,
+			err:  true,
+		},
+		{
+			name:    "address already presented to the client",
+			peering: generateLoadBalancerPeering("vpc-1--web2", member("lb.web2"), clientAs("vpc-1", "192.168.10.0/24")),
+			objs:    append([]kclient.Object{peeringWeb}, base...),
+			err:     true,
+		},
+		{
+			name: "same VIP presented as another address",
+			peering: generateLoadBalancerPeering("vpc-1--web2", member("lb.web2"), clientAs("vpc-1", "192.168.10.0/24"), func(p *GatewayPeering) {
+				p.Spec.Peering["lb.web2"].Expose = []PeeringEntryExpose{{
+					As:  []PeeringEntryAs{{CIDR: "10.99.0.5/32"}},
+					NAT: &PeeringNAT{Static: &PeeringNATStatic{}},
+				}}
+			}),
+			objs: append([]kclient.Object{peeringWeb}, base...),
+		},
+	}
+
+	scheme := runtime.NewScheme()
+	require.NoError(t, AddToScheme(scheme))
+	require.NoError(t, vpcv1beta1.AddToScheme(scheme))
+	require.NoError(t, wiringapi.AddToScheme(scheme))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			kube := fake.NewClientBuilder().
+				WithScheme(scheme).
+				WithObjects(fabric).
+				WithObjects(tt.objs...).
+				Build()
+			tt.peering.Default()
+			err := tt.peering.Validate(t.Context(), kube, nil)
+			if tt.err {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}

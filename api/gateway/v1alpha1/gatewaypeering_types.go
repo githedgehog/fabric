@@ -377,10 +377,17 @@ func (p *GatewayPeering) Validate(ctx context.Context, kube kclient.Reader, fabr
 	if len(vpcs) != 2 {
 		return fmt.Errorf("peering must have exactly 2 VPCs, got %d", len(vpcs)) //nolint:err113
 	}
+	lbMember, err := p.LoadBalancerMember()
+	if err != nil {
+		return err
+	}
 	for name, vpc := range p.Spec.Peering {
-		// TODO remove once load-balancer members are supported by the webhook and the gateway agent
-		if strings.HasPrefix(name, LoadBalancerPeerPrefix) {
-			return fmt.Errorf("load-balancer peering member %s is not supported yet", name) //nolint:err113
+		if name == lbMember {
+			if err := validateLoadBalancerMember(name, vpc); err != nil {
+				return err
+			}
+
+			continue
 		}
 		if vpc == nil {
 			continue
@@ -389,6 +396,10 @@ func (p *GatewayPeering) Validate(ctx context.Context, kube kclient.Reader, fabr
 			return fmt.Errorf("listeners are only allowed on a load-balancer member, not on %s", name) //nolint:err113
 		}
 		for _, expose := range vpc.Expose {
+			// two stateful translations on one flow aren't supported by the dataplane
+			if lbMember != "" && expose.NAT != nil && (expose.NAT.Masquerade != nil || expose.NAT.PortForward != nil) {
+				return fmt.Errorf("%s can only use static NAT with load balancer %s", name, lbMember) //nolint:err113
+			}
 			if expose.DefaultDestination && (len(expose.IPs) > 0 || len(expose.As) > 0 || expose.NAT != nil) {
 				return fmt.Errorf("default flag should be the only thing set in expose of VPC %s", name) //nolint:err113
 			}
@@ -493,6 +504,9 @@ func (p *GatewayPeering) Validate(ctx context.Context, kube kclient.Reader, fabr
 				}
 				ruleBlob = fmt.Sprintf(" (%s)", rule.Name)
 			}
+			if lbMember != "" && rule.From == lbMember {
+				return fmt.Errorf("invalid from %q in ACL rule %d%s, a load balancer opens no connections", rule.From, i, ruleBlob) //nolint:err113
+			}
 			if !slices.Contains(ACLActions, rule.Action) {
 				return fmt.Errorf("invalid action %q in ACL rule %d%s", rule.Action, i, ruleBlob) //nolint:err113
 			}
@@ -583,6 +597,10 @@ func (p *GatewayPeering) Validate(ctx context.Context, kube kclient.Reader, fabr
 		peeringVPCs := make(map[string]*v1beta1.VPC, len(p.Spec.Peering))
 		// check that the exposed CIDRs actually belong to the VPCs the peering is for
 		for vpcName, peering := range p.Spec.Peering {
+			// checked against its load balancer below
+			if vpcName == lbMember {
+				continue
+			}
 			// A GatewayPeering could be with an external too; in this case, the name will start with
 			// the VPCInfoExtPrefix prefix (currently "ext.")
 			if extName, isExt := strings.CutPrefix(vpcName, v1beta1.VPCInfoExtPrefix); isExt {
@@ -659,6 +677,11 @@ func (p *GatewayPeering) Validate(ctx context.Context, kube kclient.Reader, fabr
 						}
 					}
 				}
+			}
+		}
+		if lbMember != "" {
+			if err := p.validateLoadBalancerPeering(ctx, kube, lbMember, peeringVPCs); err != nil {
+				return err
 			}
 		}
 		if acl := p.Spec.ACL; acl != nil {
@@ -752,6 +775,332 @@ func validatePort(in string) error {
 
 		if start > end {
 			return fmt.Errorf("invalid port range %s: start port %d is greater than end port %d", in, start, end) //nolint:err113
+		}
+	}
+
+	return nil
+}
+
+// LoadBalancerMember returns the "lb.<name>" member of the peering, empty if it has none
+func (p *GatewayPeering) LoadBalancerMember() (string, error) {
+	members := []string{}
+	for name := range p.Spec.Peering {
+		if strings.HasPrefix(name, LoadBalancerPeerPrefix) {
+			members = append(members, name)
+		}
+	}
+	slices.Sort(members)
+
+	switch len(members) {
+	case 0:
+		return "", nil
+	case 1:
+		return members[0], nil
+	default:
+		return "", fmt.Errorf("peering can have one load-balancer member, got %s", strings.Join(members, ", ")) //nolint:err113
+	}
+}
+
+// validateLoadBalancerMember checks the listeners and the optional as of a load-balancer member
+func validateLoadBalancerMember(name string, entry *PeeringEntry) error {
+	lbName := strings.TrimPrefix(name, LoadBalancerPeerPrefix)
+	if errs := kvalidation.IsDNS1123Subdomain(lbName); len(errs) > 0 {
+		return fmt.Errorf("invalid load-balancer member %s: %s", name, strings.Join(errs, ", ")) //nolint:err113
+	}
+	if entry == nil {
+		return nil
+	}
+
+	seen := map[string]bool{}
+	for _, listener := range entry.Listeners {
+		if errs := kvalidation.IsDNS1123Label(listener); len(errs) > 0 {
+			return fmt.Errorf("invalid listener %q of %s: %s", listener, name, strings.Join(errs, ", ")) //nolint:err113
+		}
+		if seen[listener] {
+			return fmt.Errorf("duplicate listener %s of %s", listener, name) //nolint:err113
+		}
+		seen[listener] = true
+	}
+
+	if len(entry.Expose) > 1 {
+		return fmt.Errorf("%s can have at most one expose, presenting its VIP as another address", name) //nolint:err113
+	}
+	for _, expose := range entry.Expose {
+		if len(expose.IPs) > 0 || expose.DefaultDestination {
+			return fmt.Errorf("%s exposes no ips, its VIP is implied", name) //nolint:err113
+		}
+		if len(expose.As) != 1 || expose.As[0].CIDR == "" {
+			return fmt.Errorf("%s needs exactly one as cidr to present its VIP as", name) //nolint:err113
+		}
+		prefix, err := netip.ParsePrefix(expose.As[0].CIDR)
+		if err != nil {
+			return fmt.Errorf("invalid as %s of %s: %w", expose.As[0].CIDR, name, err)
+		}
+		if !prefix.Addr().Is4() || prefix.Bits() != 32 {
+			return fmt.Errorf("as %s of %s has to be an IPv4 /32", expose.As[0].CIDR, name) //nolint:err113
+		}
+		if expose.NAT == nil || expose.NAT.Static == nil || expose.NAT.Masquerade != nil || expose.NAT.PortForward != nil {
+			return fmt.Errorf("as of %s needs static NAT", name) //nolint:err113
+		}
+	}
+
+	return nil
+}
+
+// presentedAddress is the address the client of a load-balancer member sees: its as, or the VIP
+func presentedAddress(entry *PeeringEntry, lb *GatewayLoadBalancer) (netip.Addr, error) {
+	// validateLoadBalancerMember allows at most one expose with one as
+	if entry != nil && len(entry.Expose) > 0 && len(entry.Expose[0].As) > 0 {
+		as := entry.Expose[0].As[0].CIDR
+		prefix, err := netip.ParsePrefix(as)
+		if err != nil {
+			return netip.Addr{}, fmt.Errorf("parsing as %s of load balancer %s: %w", as, lb.Name, err)
+		}
+
+		return prefix.Addr(), nil
+	}
+
+	addr, err := netip.ParseAddr(lb.Spec.VIP)
+	if err != nil {
+		return netip.Addr{}, fmt.Errorf("parsing vip %s of load balancer %s: %w", lb.Spec.VIP, lb.Name, err)
+	}
+
+	return addr, nil
+}
+
+// getLoadBalancer gets the load balancer of a "lb.<name>" member
+func getLoadBalancer(ctx context.Context, kube kclient.Reader, namespace, member string) (*GatewayLoadBalancer, error) {
+	name := strings.TrimPrefix(member, LoadBalancerPeerPrefix)
+	lb := &GatewayLoadBalancer{}
+	if err := kube.Get(ctx, ktypes.NamespacedName{Name: name, Namespace: namespace}, lb); err != nil {
+		if kapierrors.IsNotFound(err) {
+			return nil, fmt.Errorf("load balancer %s not found", name) //nolint:err113
+		}
+
+		return nil, fmt.Errorf("getting load balancer %s: %w", name, err)
+	}
+
+	return lb, nil
+}
+
+// namespacePrefixes returns the VPC prefixes of an IPv4Namespace and the VPC each belongs to
+func namespacePrefixes(ctx context.Context, kube kclient.Reader, ns string) (map[netip.Prefix]string, error) {
+	vpcs := &v1beta1.VPCList{}
+	if err := kube.List(ctx, vpcs, kclient.MatchingLabels{v1beta1.LabelIPv4NS: ns}); err != nil {
+		return nil, fmt.Errorf("listing VPCs of IPv4Namespace %s: %w", ns, err)
+	}
+	prefixes := map[netip.Prefix]string{}
+	for _, vpc := range vpcs.Items {
+		vpcPrefixes, err := VPCPrefixes(&vpc)
+		if err != nil {
+			return nil, err
+		}
+		for _, prefix := range vpcPrefixes {
+			prefixes[prefix] = vpc.Name
+		}
+	}
+
+	return prefixes, nil
+}
+
+// validateLoadBalancerPeering checks a peering of a client with a load balancer against the other objects
+func (p *GatewayPeering) validateLoadBalancerPeering(ctx context.Context, kube kclient.Reader, lbMember string, peeringVPCs map[string]*v1beta1.VPC) error {
+	lb, err := getLoadBalancer(ctx, kube, p.Namespace, lbMember)
+	if err != nil {
+		return err
+	}
+	if lb.Spec.GatewayGroup != p.Spec.GatewayGroup {
+		return fmt.Errorf("peering is on gateway group %s but load balancer %s is on %s", p.Spec.GatewayGroup, lb.Name, lb.Spec.GatewayGroup) //nolint:err113
+	}
+	if lb.Spec.Topology.Fabric != p.Spec.Topology.Fabric {
+		return fmt.Errorf("peering is in fabric %s but load balancer %s is in %s", p.Spec.Topology.Fabric, lb.Name, lb.Spec.Topology.Fabric) //nolint:err113
+	}
+
+	lbEntry := p.Spec.Peering[lbMember]
+	reachable := map[string]bool{}
+	if lbEntry != nil {
+		for _, name := range lbEntry.Listeners {
+			reachable[name] = true
+		}
+	}
+	backendVPCs := []string{}
+	found := 0
+	for _, listener := range lb.Spec.Listeners {
+		if len(reachable) > 0 && !reachable[listener.Name] {
+			continue
+		}
+		found++
+		for _, backend := range listener.Backends {
+			backendVPCs = append(backendVPCs, backend.VPC)
+		}
+	}
+	if found < len(reachable) {
+		return fmt.Errorf("%s has no listener named in the peering, it has %d of %d", lbMember, found, len(reachable)) //nolint:err113
+	}
+	slices.Sort(backendVPCs)
+	backendVPCs = slices.Compact(backendVPCs)
+
+	var client string
+	for name := range p.Spec.Peering {
+		if name != lbMember {
+			client = name
+		}
+	}
+	clientEntry := p.Spec.Peering[client]
+	extName, isExt := strings.CutPrefix(client, v1beta1.VPCInfoExtPrefix)
+
+	clientNs := ""
+	if isExt {
+		ext := &v1beta1.External{}
+		if err := kube.Get(ctx, ktypes.NamespacedName{Name: extName, Namespace: p.Namespace}, ext); err != nil {
+			return fmt.Errorf("getting external %s: %w", extName, err)
+		}
+		clientNs = ext.Spec.IPv4Namespace
+	} else {
+		vpc := peeringVPCs[client]
+		if vpc == nil {
+			return fmt.Errorf("client %s of load balancer %s not found", client, lb.Name) //nolint:err113
+		}
+		clientNs = vpc.Spec.IPv4Namespace
+		// hairpin, the replies would stay inside the VPC
+		if slices.Contains(backendVPCs, client) {
+			return fmt.Errorf("client VPC %s is a backend VPC of load balancer %s", client, lb.Name) //nolint:err113
+		}
+	}
+
+	if err := p.checkClientAddresses(ctx, kube, lb, client, clientEntry, clientNs); err != nil {
+		return err
+	}
+	if err := p.checkPresentedAddress(ctx, kube, lb, lbEntry, client, clientNs); err != nil {
+		return err
+	}
+
+	return p.checkPathsAroundGateway(ctx, kube, lb, client, extName, isExt, backendVPCs)
+}
+
+// checkClientAddresses checks that a client outside the load balancer's namespace uses static as free in it
+func (p *GatewayPeering) checkClientAddresses(ctx context.Context, kube kclient.Reader, lb *GatewayLoadBalancer, client string, entry *PeeringEntry, clientNs string) error {
+	asPrefixes := []netip.Prefix{}
+	if entry != nil {
+		for _, expose := range entry.Expose {
+			for _, as := range expose.As {
+				prefix, err := netip.ParsePrefix(as.CIDR)
+				if err != nil {
+					return fmt.Errorf("parsing as %s of client %s: %w", as.CIDR, client, err)
+				}
+				asPrefixes = append(asPrefixes, prefix)
+			}
+		}
+	}
+
+	if clientNs == lb.Spec.IPv4Namespace {
+		return nil
+	}
+	if len(asPrefixes) == 0 {
+		return fmt.Errorf("client %s is in IPv4Namespace %s but load balancer %s is in %s: present the client through static as", client, clientNs, lb.Name, lb.Spec.IPv4Namespace) //nolint:err113
+	}
+
+	taken, err := namespacePrefixes(ctx, kube, lb.Spec.IPv4Namespace)
+	if err != nil {
+		return err
+	}
+	for _, as := range asPrefixes {
+		for prefix, vpc := range taken {
+			if prefix.Overlaps(as) {
+				return fmt.Errorf("as %s of client %s overlaps %s of VPC %s in IPv4Namespace %s", as, client, prefix, vpc, lb.Spec.IPv4Namespace) //nolint:err113
+			}
+		}
+	}
+
+	return nil
+}
+
+// checkPresentedAddress checks that the address the client sees is free in its namespace and not reused for it
+func (p *GatewayPeering) checkPresentedAddress(ctx context.Context, kube kclient.Reader, lb *GatewayLoadBalancer, lbEntry *PeeringEntry, client, clientNs string) error {
+	addr, err := presentedAddress(lbEntry, lb)
+	if err != nil {
+		return err
+	}
+
+	taken, err := namespacePrefixes(ctx, kube, clientNs)
+	if err != nil {
+		return err
+	}
+	for prefix, vpc := range taken {
+		if prefix.Contains(addr) {
+			return fmt.Errorf("load balancer %s would be presented at %s, inside %s of VPC %s in IPv4Namespace %s", lb.Name, addr, prefix, vpc, clientNs) //nolint:err113
+		}
+	}
+
+	others := &GatewayPeeringList{}
+	if err := kube.List(ctx, others, kclient.MatchingLabels{ListLabelVPC(client): ListLabelValue}); err != nil {
+		return fmt.Errorf("listing peerings of %s: %w", client, err)
+	}
+	for _, other := range others.Items {
+		if other.Name == p.Name {
+			continue
+		}
+		otherMember, err := other.LoadBalancerMember()
+		if err != nil {
+			return fmt.Errorf("peering %s: %w", other.Name, err)
+		}
+		if otherMember == "" {
+			continue
+		}
+		otherLB, err := getLoadBalancer(ctx, kube, other.Namespace, otherMember)
+		if err != nil {
+			return fmt.Errorf("peering %s: %w", other.Name, err)
+		}
+		otherAddr, err := presentedAddress(other.Spec.Peering[otherMember], otherLB)
+		if err != nil {
+			return fmt.Errorf("peering %s: %w", other.Name, err)
+		}
+		if otherAddr == addr {
+			return fmt.Errorf("%s is already presented to %s by peering %s: present load balancer %s as another address", addr, client, other.Name, lb.Name) //nolint:err113
+		}
+	}
+
+	return nil
+}
+
+// checkPathsAroundGateway refuses switch-level and other-group peerings between the client and a backend VPC
+func (p *GatewayPeering) checkPathsAroundGateway(ctx context.Context, kube kclient.Reader, lb *GatewayLoadBalancer, client, extName string, isExt bool, backendVPCs []string) error {
+	for _, backend := range backendVPCs {
+		if isExt {
+			extPeerings := &v1beta1.ExternalPeeringList{}
+			if err := kube.List(ctx, extPeerings, kclient.MatchingLabels{
+				v1beta1.LabelVPC:      backend,
+				v1beta1.LabelExternal: extName,
+			}); err != nil {
+				return fmt.Errorf("listing external peerings: %w", err)
+			}
+			if len(extPeerings.Items) > 0 {
+				return fmt.Errorf("ExternalPeering %s connects %s with backend VPC %s of load balancer %s, around the gateway", extPeerings.Items[0].Name, client, backend, lb.Name) //nolint:err113
+			}
+		} else {
+			vpcPeerings := &v1beta1.VPCPeeringList{}
+			if err := kube.List(ctx, vpcPeerings, kclient.MatchingLabels{
+				v1beta1.ListLabelVPC(client):  v1beta1.ListLabelValue,
+				v1beta1.ListLabelVPC(backend): v1beta1.ListLabelValue,
+			}); err != nil {
+				return fmt.Errorf("listing VPC peerings: %w", err)
+			}
+			if len(vpcPeerings.Items) > 0 {
+				return fmt.Errorf("VPCPeering %s connects %s with backend VPC %s of load balancer %s, around the gateway", vpcPeerings.Items[0].Name, client, backend, lb.Name) //nolint:err113
+			}
+		}
+
+		gwPeerings := &GatewayPeeringList{}
+		if err := kube.List(ctx, gwPeerings, kclient.MatchingLabels{
+			ListLabelVPC(client):  ListLabelValue,
+			ListLabelVPC(backend): ListLabelValue,
+		}); err != nil {
+			return fmt.Errorf("listing gateway peerings: %w", err)
+		}
+		for _, other := range gwPeerings.Items {
+			if other.Spec.GatewayGroup != p.Spec.GatewayGroup {
+				return fmt.Errorf("GatewayPeering %s connects %s with backend VPC %s of load balancer %s on gateway group %s, not %s", other.Name, client, backend, lb.Name, other.Spec.GatewayGroup, p.Spec.GatewayGroup) //nolint:err113
+			}
 		}
 	}
 

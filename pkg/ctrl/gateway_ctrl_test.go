@@ -7,6 +7,7 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -185,22 +186,35 @@ func gatewayTestLB(name, group string, vpcs ...string) *gwapi.GatewayLoadBalance
 	return lb
 }
 
+// gatewayTestLBPeering peers vpc with load balancer lb
+func gatewayTestLBPeering(vpc, lb string) *gwapi.GatewayPeering {
+	p := &gwapi.GatewayPeering{Name: vpc + "--" + lb, Namespace: kmetav1.NamespaceDefault}
+	p.Spec.Peering = map[string]*gwapi.PeeringEntry{vpc: {}, gwapi.LoadBalancerPeerPrefix + lb: {}}
+	p.Default()
+
+	return p
+}
+
 func TestBuildGatewayAgentLoadBalancers(t *testing.T) {
 	kube := gatewayTestKube(t,
 		gatewayTestLB("lb-g1", "g1", "vpc-1", "vpc-2"),
 		gatewayTestLB("lb-g2", "g2", "vpc-3"),
 		// its backend VPC isn't in the default domain, so gw-1 and gw-2 don't have its VPCInfo
 		gatewayTestLB("lb-g1-elsewhere", "g1", "vpc-3"),
+		gatewayTestLBPeering("vpc-2", "lb-g1"),
+		gatewayTestLBPeering("vpc-4", "lb-g2"),
 	)
 
 	for _, tt := range []struct {
-		gw  string
-		lbs []string
+		gw         string
+		lbs        []string
+		lbPeerings []string
 	}{
-		{gw: "gw-1", lbs: []string{"lb-g1"}},
-		{gw: "gw-2", lbs: []string{"lb-g1"}},
-		{gw: "gw-3", lbs: []string{"lb-g2"}},
-		{gw: "gw-4", lbs: nil},
+		{gw: "gw-1", lbs: []string{"lb-g1"}, lbPeerings: []string{"vpc-2--lb-g1"}},
+		{gw: "gw-2", lbs: []string{"lb-g1"}, lbPeerings: []string{"vpc-2--lb-g1"}},
+		// vpc-4 is in both domains, but only gw-3 serves lb-g2
+		{gw: "gw-3", lbs: []string{"lb-g2"}, lbPeerings: []string{"vpc-4--lb-g2"}},
+		{gw: "gw-4", lbs: nil, lbPeerings: nil},
 	} {
 		t.Run(tt.gw, func(t *testing.T) {
 			gw := &gwapi.Gateway{}
@@ -209,6 +223,17 @@ func TestBuildGatewayAgentLoadBalancers(t *testing.T) {
 			ag, err := BuildGatewayAgent(t.Context(), kube, &meta.FabricConfig{}, gw)
 			require.NoError(t, err)
 			require.Equal(t, tt.lbs, slices.Sorted(maps.Keys(ag.Spec.LoadBalancers)))
+
+			var lbPeerings []string
+			for name, peering := range ag.Spec.Peerings {
+				for member := range peering.Peering {
+					if strings.HasPrefix(member, gwapi.LoadBalancerPeerPrefix) {
+						lbPeerings = append(lbPeerings, name)
+					}
+				}
+			}
+			slices.Sort(lbPeerings)
+			require.Equal(t, tt.lbPeerings, lbPeerings)
 
 			for name, lb := range ag.Spec.LoadBalancers {
 				require.Equal(t, "144.100.0.5", lb.VIP, name)
