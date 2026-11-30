@@ -1631,31 +1631,25 @@
         prefix: 172.30.8.0/32
       prefix: 172.30.8.0/32
   weight: 88
-- path: /network-instances/network-instance[name=default]/table-connections/table-connection
-  summary: Create VRF table connection connected
+- path: /sonic-route-common/ROUTE_REDISTRIBUTE/ROUTE_REDISTRIBUTE_LIST[vrf_name=default][src_protocol=connected][dst_protocol=bgp][addr_family=ipv4]
+  summary: Create VRF default table connection connected
   type: update
   value:
-    table-connection:
-    - address-family: IPV4
-      config:
-        address-family: IPV4
-        dst-protocol: BGP
-        src-protocol: DIRECTLY_CONNECTED
-      dst-protocol: BGP
-      src-protocol: DIRECTLY_CONNECTED
+    ROUTE_REDISTRIBUTE_LIST:
+    - addr_family: ipv4
+      dst_protocol: bgp
+      src_protocol: connected
+      vrf_name: default
   weight: 89
-- path: /network-instances/network-instance[name=default]/table-connections/table-connection
-  summary: Create VRF table connection static
+- path: /sonic-route-common/ROUTE_REDISTRIBUTE/ROUTE_REDISTRIBUTE_LIST[vrf_name=default][src_protocol=static][dst_protocol=bgp][addr_family=ipv4]
+  summary: Create VRF default table connection static
   type: update
   value:
-    table-connection:
-    - address-family: IPV4
-      config:
-        address-family: IPV4
-        dst-protocol: BGP
-        src-protocol: STATIC
-      dst-protocol: BGP
-      src-protocol: STATIC
+    ROUTE_REDISTRIBUTE_LIST:
+    - addr_family: ipv4
+      dst_protocol: bgp
+      src_protocol: static
+      vrf_name: default
   weight: 89
 - path: /loadshare/roce-attrs
   summary: Update ECMP RoCE

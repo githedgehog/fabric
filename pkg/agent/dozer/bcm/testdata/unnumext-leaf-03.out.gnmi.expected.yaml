@@ -642,33 +642,6 @@ network-instances:
               router-id: 172.30.8.2
         identifier: BGP
         name: bgp
-    table-connections:
-      table-connection:
-      - address-family: IPV4
-        config:
-          address-family: IPV4
-          dst-protocol: BGP
-          src-protocol: ATTACHED_HOST
-        dst-protocol: BGP
-        src-protocol: ATTACHED_HOST
-      - address-family: IPV4
-        config:
-          address-family: IPV4
-          dst-protocol: BGP
-          import-policy:
-          - vpc-redistribute-connected--vpc-03
-          src-protocol: DIRECTLY_CONNECTED
-        dst-protocol: BGP
-        src-protocol: DIRECTLY_CONNECTED
-      - address-family: IPV4
-        config:
-          address-family: IPV4
-          dst-protocol: BGP
-          import-policy:
-          - vpc-redistribute-static--vpc-03
-          src-protocol: STATIC
-        dst-protocol: BGP
-        src-protocol: STATIC
   - config:
       enabled: true
       name: default
@@ -859,22 +832,6 @@ network-instances:
                   local-address: 172.30.8.2
         identifier: BGP
         name: bgp
-    table-connections:
-      table-connection:
-      - address-family: IPV4
-        config:
-          address-family: IPV4
-          dst-protocol: BGP
-          src-protocol: DIRECTLY_CONNECTED
-        dst-protocol: BGP
-        src-protocol: DIRECTLY_CONNECTED
-      - address-family: IPV4
-        config:
-          address-family: IPV4
-          dst-protocol: BGP
-          src-protocol: STATIC
-        dst-protocol: BGP
-        src-protocol: STATIC
 relay-agent:
   dhcp:
     interfaces:
@@ -1649,6 +1606,33 @@ sonic-portchannel:
     PORTCHANNEL_LIST:
     - fallback: false
       name: PortChannel1
+sonic-route-common:
+  ROUTE_REDISTRIBUTE:
+    ROUTE_REDISTRIBUTE_LIST:
+    - addr_family: ipv4
+      dst_protocol: bgp
+      src_protocol: attached-host
+      vrf_name: VrfVvpc-03
+    - addr_family: ipv4
+      dst_protocol: bgp
+      route_map:
+      - vpc-redistribute-connected--vpc-03
+      src_protocol: connected
+      vrf_name: VrfVvpc-03
+    - addr_family: ipv4
+      dst_protocol: bgp
+      route_map:
+      - vpc-redistribute-static--vpc-03
+      src_protocol: static
+      vrf_name: VrfVvpc-03
+    - addr_family: ipv4
+      dst_protocol: bgp
+      src_protocol: connected
+      vrf_name: default
+    - addr_family: ipv4
+      dst_protocol: bgp
+      src_protocol: static
+      vrf_name: default
 sonic-vrf:
   VRF:
     VRF_LIST:
