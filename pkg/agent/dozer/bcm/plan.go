@@ -2162,6 +2162,8 @@ func planVXLAN(agent *agentapi.Agent, spec *dozer.Spec) error {
 }
 
 func spineLinkTracking(agent *agentapi.Agent, spec *dozer.Spec) {
+	ports := []string{}
+	upstreams := map[string]bool{}
 	for _, conn := range agent.Spec.Connections {
 		if conn.Fabric != nil {
 			for _, link := range conn.Fabric.Links {
@@ -2169,27 +2171,41 @@ func spineLinkTracking(agent *agentapi.Agent, spec *dozer.Spec) {
 					continue
 				}
 
-				port := link.Leaf.LocalPortName()
-
-				spec.LSTInterfaces[port] = &dozer.SpecLSTInterface{
-					Groups: []string{LSTGroupSpineLink},
-				}
+				ports = append(ports, link.Leaf.LocalPortName())
+				upstreams[link.Spine.DeviceName()] = true
 			}
 		} else if conn.Mesh != nil {
 			for _, link := range conn.Mesh.Links {
-				port := ""
-				if link.Leaf1.DeviceName() == agent.Name { //nolint:gocritic
-					port = link.Leaf1.LocalPortName()
+				if link.Leaf1.DeviceName() == agent.Name {
+					ports = append(ports, link.Leaf1.LocalPortName())
+					upstreams[link.Leaf2.DeviceName()] = true
 				} else if link.Leaf2.DeviceName() == agent.Name {
-					port = link.Leaf2.LocalPortName()
-				} else {
-					continue
-				}
-
-				spec.LSTInterfaces[port] = &dozer.SpecLSTInterface{
-					Groups: []string{LSTGroupSpineLink},
+					ports = append(ports, link.Leaf2.LocalPortName())
+					upstreams[link.Leaf1.DeviceName()] = true
 				}
 			}
+		}
+	}
+
+	// If the only upstream is an ES peer, losing it means either the peer is down and we are the last leaf
+	// serving the ES, or the two are split and both would shut their ES ports (#1871)
+	if len(upstreams) == 1 {
+		for upstream := range upstreams {
+			if slices.Contains(agent.Spec.RedundancyGroupPeers, upstream) {
+				return
+			}
+		}
+	}
+
+	spec.LSTGroups[LSTGroupSpineLink] = &dozer.SpecLSTGroup{
+		AllEVPNESDownstream: new(true),
+		AllMCLAGDownstream:  nil,
+		Timeout:             new(uint16(60)),
+	}
+
+	for _, port := range ports {
+		spec.LSTInterfaces[port] = &dozer.SpecLSTInterface{
+			Groups: []string{LSTGroupSpineLink},
 		}
 	}
 }
@@ -2202,12 +2218,6 @@ func planESLAG(agent *agentapi.Agent, spec *dozer.Spec) error { //nolint:unparam
 
 	if !agent.Spec.Role.IsLeaf() {
 		return nil
-	}
-
-	spec.LSTGroups[LSTGroupSpineLink] = &dozer.SpecLSTGroup{
-		AllEVPNESDownstream: new(true),
-		AllMCLAGDownstream:  nil,
-		Timeout:             new(uint16(60)),
 	}
 
 	spineLinkTracking(agent, spec)
