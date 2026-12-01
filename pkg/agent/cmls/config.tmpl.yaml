@@ -269,16 +269,14 @@
             inbound: {}
         {{- end }}
         description: {{ $subnet.Description }}
+        {{- /* the anycast gateway is on the SVI itself rather than VRR's macvlan (#1833); the SVI IP is in the snippet */}}
         ipv4:
           address:
-            {{ $subnet.IP }}: {}
-          vrr:
-            address:
-              {{ $subnet.Gateway }}: {}
-            mac-address: 00:00:00:11:11:11
-            state: enabled
+            {{ $subnet.Gateway }}: {}
         ipv6:
           state: disabled
+        link:
+          mac-address: 00:00:00:11:11:11
         type: svi
         vlan: {{ $subnet.VLAN }}
         vrf: {{ $subnet.VRF }}
@@ -913,10 +911,6 @@
         state: enabled
         profile: profile-custom
       {{- end }}
-      {{- if $.Subnets }}
-      vrr:
-        state: enabled
-      {{- end }}
     vrf:
       default:
         router:
@@ -1285,9 +1279,11 @@
           {{- end }}
           {{- if $.Subnets }}
           ifupdown2_eni:
+            {{- /* the DHCP relay's link selection is the SVI's first IP and NVUE sorts the addresses, but snippet lines
+            come first */}}
             {{- range $subnet := $.Subnets }}
             {{ $subnet.Name }}: |
-              address-virtual-ipv6-addrgen off
+              address {{ $subnet.IP }}
             {{- end }}
           {{- end }}
         {{- end }}

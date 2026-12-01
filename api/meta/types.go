@@ -110,7 +110,8 @@ type FabricConfig struct {
 	VTEPSubnet               string        `json:"vtepSubnet,omitempty"`
 	FabricSubnet             string        `json:"fabricSubnet,omitempty"`
 
-	// base + VLAN as /32 on the Cumulus VPC SVIs, as the DHCP relay needs an IP on them and VRR keeps it on vlanN-v0
+	// base + VLAN as /32 on the Cumulus VPC SVIs, as the DHCP relay sends a reply out of the first interface with the IP
+	// from its link selection, so the SVIs need unique IPs of their own
 	CumulusSVIWorkaroundSubnet string `json:"cumulusSVIWorkaroundSubnet,omitempty"`
 
 	ManagementSubnet      string            `json:"managementSubnet,omitempty"`

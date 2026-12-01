@@ -224,7 +224,7 @@ var (
 	macRe         = regexp.MustCompile(`(?i)\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b`)
 	// eui64Re is the interface id of an IPv6 address derived from a MAC: the MAC with ff:fe in the middle
 	eui64Re = regexp.MustCompile(`(?i)\b([0-9a-f]{1,4}):([0-9a-f]{0,2})ff:fe([0-9a-f]{2}):([0-9a-f]{1,4})\b`)
-	// the null, broadcast and fabric VRR MACs don't identify a device
+	// the null, broadcast and anycast gateway MACs don't identify a device
 	keepMACs     = []string{"00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff", "00:00:00:11:11:11"}
 	serialKeys   = []string{"vendor-sn", "serial", "serial-number"}
 	uuidKeys     = []string{"system-uuid"}
