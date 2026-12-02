@@ -20,7 +20,7 @@ func TestSpecRouteMapStatementRoundTrip(t *testing.T) {
 			name: "delete communities",
 			in: &dozer.SpecRouteMapStatement{
 				Conditions:        dozer.SpecRouteMapConditions{MatchPrefixList: new("pl")},
-				DeleteCommunities: new("any-community"),
+				DeleteCommunities: new("numeric-communities"),
 				Result:            dozer.SpecRouteMapResultAccept,
 			},
 		},
@@ -28,7 +28,7 @@ func TestSpecRouteMapStatementRoundTrip(t *testing.T) {
 			name: "delete and set communities",
 			in: &dozer.SpecRouteMapStatement{
 				SetCommunities:     []string{"50000:0"},
-				DeleteCommunities:  new("any-community"),
+				DeleteCommunities:  new("numeric-communities"),
 				SetLocalPreference: new(uint32(150)),
 				Result:             dozer.SpecRouteMapResultAccept,
 			},
