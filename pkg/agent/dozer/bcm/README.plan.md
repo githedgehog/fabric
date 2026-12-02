@@ -882,16 +882,21 @@ IPv6, which we need for the unnumbered BGP sessions. Here's the config for the s
     !
     ```
 1. We create a prefix list and a route-map to only allow /32 routes in the VPC subnet when learning
-routes from the host BGP neighbor. The route-map also removes every community the host sent, so that
+routes from the host BGP neighbor. The route-map also removes the communities the host sent, so that
 a host cannot set one the fabric acts on, such as `baseVPCCommunity` (see [Externals](#externals)) or
-a gateway priority. They are deleted through an expanded community list matching anything
-(`set community none` would have the same effect):
+a gateway priority. The well-known communities FRR has a name for are kept (`graceful-shutdown`,
+`no-export`, `no-advertise`, `blackhole`, `llgr-stale`, `accept-own`, `route-filter-v4`, ...), as
+FRR acts on some of them by itself and they only affect the host's own routes: graceful-shutdown
+sets local preference 0 (on this leaf and on the leaves receiving the EVPN route), no-export,
+no-advertise and blackhole keep the route on this leaf. FRR matches community regexes against
+well-known communities by name, so a list matching values that start with a digit deletes every
+other community, including unnamed values in the well-known range such as `65535:100`:
     ```
-    bgp community-list expanded any-community permit .*
+    bgp community-list expanded numeric-communities permit ^[0-9]
     ip prefix-list vips-only--vpc-01--default seq 10 permit 10.0.1.0/24 ge 32 le 32
     route-map vips-only--vpc-01--default permit 10
      match ip address prefix-list vips-only--vpc-01--default
-     set comm-list any-community delete
+     set comm-list numeric-communities delete
     !
     ```
 1. We add the host as an unnumbered BGP neighbor in the VPC VRF instance:

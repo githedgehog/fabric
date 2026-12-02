@@ -1244,13 +1244,6 @@ routing-policy:
             - "50001:9"
             community-set-name: all-gw-prios
             match-set-options: ANY
-        - community-set-name: any-community
-          config:
-            action: PERMIT
-            community-member:
-            - REGEX:.*
-            community-set-name: any-community
-            match-set-options: ANY
         - community-set-name: gw-prio-0
           config:
             action: PERMIT
@@ -1320,6 +1313,13 @@ routing-policy:
             community-member:
             - "50001:9"
             community-set-name: gw-prio-9
+            match-set-options: ANY
+        - community-set-name: numeric-communities
+          config:
+            action: PERMIT
+            community-member:
+            - REGEX:^[0-9]
+            community-set-name: numeric-communities
             match-set-options: ANY
     prefix-sets:
       prefix-set:
@@ -2111,7 +2111,7 @@ routing-policy:
             bgp-actions:
               set-community-delete:
                 config:
-                  community-set-delete: any-community
+                  community-set-delete: numeric-communities
             config:
               policy-result: ACCEPT_ROUTE
           conditions:
@@ -2130,7 +2130,7 @@ routing-policy:
             bgp-actions:
               set-community-delete:
                 config:
-                  community-set-delete: any-community
+                  community-set-delete: numeric-communities
             config:
               policy-result: ACCEPT_ROUTE
           conditions:
