@@ -88,7 +88,7 @@ func TestPlanESLAGLinkStateTracking(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ag := &agentapi.Agent{}
-			ag.Name = "leaf-01"
+			ag.Name = firstLeaf
 			ag.Spec.Role = wiringapi.SwitchRoleServerLeaf
 			ag.Spec.RedundancyGroupPeers = tt.peers
 			ag.Spec.Connections = tt.connections

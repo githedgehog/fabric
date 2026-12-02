@@ -45,7 +45,7 @@ func TestPlanExternalEVPNAdvertise(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ag := &agentapi.Agent{}
-			ag.Name = "leaf-01"
+			ag.Name = firstLeaf
 			ag.Spec.Switch.ASN = 65101
 			ag.Spec.Switch.ProtocolIP = "172.30.8.2/32"
 			ag.Spec.Switch.Topology.Domains = []string{"default"}

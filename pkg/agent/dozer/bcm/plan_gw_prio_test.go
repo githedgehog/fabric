@@ -16,7 +16,7 @@ import (
 func TestPlanGatewayPriorities(t *testing.T) {
 	newAgent := func(comms map[string]string) *agentapi.Agent {
 		ag := &agentapi.Agent{}
-		ag.Name = "leaf-01"
+		ag.Name = firstLeaf
 		ag.Spec.Switch.Role = wiringapi.SwitchRoleServerLeaf
 		ag.Spec.Switch.ProtocolIP = "10.0.1.1/32"
 		ag.Spec.Switch.VTEPIP = "10.0.2.1/32"
