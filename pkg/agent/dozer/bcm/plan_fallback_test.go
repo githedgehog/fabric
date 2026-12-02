@@ -13,18 +13,16 @@ import (
 	"go.githedgehog.com/fabric/pkg/agent/dozer"
 )
 
+const (
+	firstLeaf  = "leaf-01"
+	secondLeaf = "leaf-02"
+)
+
 // TestPlanServerConnectionsFallback checks fallback placement: ESLAG on everyleaf
 func TestPlanServerConnectionsFallback(t *testing.T) {
 	const (
 		connName = "server-01--eslag--leaf-01--leaf-02"
 		pcName   = "PortChannel42"
-	)
-
-	// agentName is the leaf we plan for; first is the alphabetically-first leaf
-	// of the redundancy group (the one IsFirstInRedundancyGroup() returns true for).
-	const (
-		firstLeaf  = "leaf-01"
-		secondLeaf = "leaf-02"
 	)
 
 	newAgent := func(agentName string, redType meta.RedundancyType, conn wiringapi.ConnectionSpec) *agentapi.Agent {
