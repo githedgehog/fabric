@@ -132,8 +132,8 @@ func TestUpdateSwitchState(t *testing.T) {
 	require.Equal(t, "disabled", st.Breakouts["E1/18"].Mode)
 	require.Equal(t, "1x200G", st.Breakouts["E1/20"].Mode)
 
-	// the spines over the unnumbered uplinks and their loopbacks for the overlay, the VPCs have no BGP, the external
-	// keeps its native VRF name
+	// the spines over the unnumbered uplinks and their loopbacks for the overlay, the VPC VRFs aren't reported, the
+	// external keeps its native VRF name
 	require.Equal(t, []string{"172.30.8.0", "172.30.8.1", "E1/1/1", "E1/2/1", "E1/3/1"},
 		slices.Sorted(maps.Keys(st.BGPNeighbors["default"])))
 	for name, neighbor := range st.BGPNeighbors["default"] {
@@ -146,7 +146,7 @@ func TestUpdateSwitchState(t *testing.T) {
 	require.Contains(t, st.BGPNeighbors["default"]["E1/1/1"].Prefixes, "IPV4_UNICAST")
 	require.Contains(t, st.BGPNeighbors["default"]["172.30.8.0"].Prefixes, "L2VPN_EVPN")
 	require.Equal(t, "overlay", st.BGPNeighbors["default"]["172.30.8.0"].PeerGroup)
-	require.Empty(t, st.BGPNeighbors["vpc-vpc-05"])
+	require.NotContains(t, st.BGPNeighbors, "vpc-vpc-05")
 	require.NotContains(t, st.BGPNeighbors, "mgmt")
 	require.Contains(t, st.BGPNeighbors["ext-ext-bgp"], "100.1.10.6")
 	require.Empty(t, st.BGPNeighbors["ext-ext-bgp"]["100.1.10.6"].PeerGroup)
@@ -181,7 +181,7 @@ func TestUpdateBGPNeighborsAndBFDPeers(t *testing.T) {
 		peerAS map[string]map[string]uint32
 	}{
 		{
-			// a leaf with 2x breakout uplinks and a host BGP VPC
+			// a leaf with 2x breakout uplinks and a host BGP VPC, whose session isn't reported
 			model: "sn5610",
 			agent: &agentapi.Agent{Spec: agentapi.AgentSpec{
 				SwitchProfile: switchprofile.CumulusNvidiaSN5610.Spec.DeepCopy(),
@@ -191,16 +191,12 @@ func TestUpdateBGPNeighborsAndBFDPeers(t *testing.T) {
 				},
 			}},
 			bgp: map[string][]string{
-				"default":       {"172.30.8.0", "172.30.8.1", "E1/63/1", "E1/63/2", "E1/64/1", "E1/64/2"},
-				"vpc-hbgp-nvue": {"E1/66"},
-				// the VPCs without BGP are there, but empty
-				"vpc-vpc-01": nil,
-				"vpc-vpc-02": nil,
+				"default": {"172.30.8.0", "172.30.8.1", "E1/63/1", "E1/63/2", "E1/64/1", "E1/64/2"},
 			},
 			bfd: map[string][]string{"default": {
 				"172.30.8.0", "172.30.8.1", "E1/63/1", "E1/63/2", "E1/64/1", "E1/64/2",
 			}},
-			peerAS: map[string]map[string]uint32{"default": {"E1/63/1": 65100}, "vpc-hbgp-nvue": {"E1/66": 64999}},
+			peerAS: map[string]map[string]uint32{"default": {"E1/63/1": 65100}},
 		},
 		{
 			// a spine with the leaves over unnumbered links and the gateways over numbered ones on a 4x breakout
