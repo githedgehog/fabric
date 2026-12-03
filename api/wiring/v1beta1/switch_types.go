@@ -34,6 +34,7 @@ import (
 	ktypes "k8s.io/apimachinery/pkg/types"
 	kclient "sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
+	kyaml "sigs.k8s.io/yaml"
 )
 
 // NOTE: json tags are required.  Any new fields you add must have json tags for the fields to be serialized.
@@ -43,6 +44,7 @@ const (
 	AnnotationSwitchSyslogDebug      = "fabric.githedgehog.com/syslog-debug"
 	AnnotationSwitchBCMMutate        = "fabric.alpha.githedgehog.com/bcm-mutate"
 	AnnotationSwitchPasswordlessSudo = "fabric.githedgehog.com/passwordless-sudo"
+	AnnotationSwitchLanesPerPort     = "fabric.alpha.githedgehog.com/cmls-lanes-per-port"
 
 	DefaultLinkFlapThreshold        = 3
 	DefaultLinkFlapSamplingInterval = 30
@@ -634,6 +636,29 @@ func SwitchPasswordlessSudo(annotations map[string]string) (bool, error) {
 	return sudo, nil
 }
 
+// SwitchLanesPerPort parses the AnnotationSwitchLanesPerPort annotation (alpha), a YAML or JSON map of the breakout
+// ports to the number of lanes per sub-port, e.g. 1 for a QSFP28 breakout cable in an 8-lane cage
+func SwitchLanesPerPort(annotations map[string]string) (map[string]uint8, error) {
+	lanes := map[string]uint8{}
+	v, ok := annotations[AnnotationSwitchLanesPerPort]
+	if !ok {
+		return lanes, nil
+	}
+
+	if err := kyaml.UnmarshalStrict([]byte(v), &lanes); err != nil {
+		return nil, fmt.Errorf("parsing annotation %s: %w", AnnotationSwitchLanesPerPort, err)
+	}
+
+	for port, num := range lanes {
+		if num != 1 && num != 2 && num != 4 {
+			return nil, fmt.Errorf("annotation %s: port %s: lanes per port must be 1, 2 or 4, got %d", //nolint:err113
+				AnnotationSwitchLanesPerPort, port, num)
+		}
+	}
+
+	return lanes, nil
+}
+
 func (sw *Switch) Validate(ctx context.Context, kube kclient.Reader, fabricCfg *meta.FabricConfig) (admission.Warnings, error) {
 	var warnings admission.Warnings
 
@@ -646,6 +671,11 @@ func (sw *Switch) Validate(ctx context.Context, kube kclient.Reader, fabricCfg *
 	}
 
 	if _, err := SwitchPasswordlessSudo(sw.Annotations); err != nil {
+		return nil, err
+	}
+
+	lanesPerPort, err := SwitchLanesPerPort(sw.Annotations)
+	if err != nil {
 		return nil, err
 	}
 
@@ -835,6 +865,11 @@ func (sw *Switch) Validate(ctx context.Context, kube kclient.Reader, fabricCfg *
 				AnnotationSwitchPasswordlessSudo, sw.Spec.Profile, sp.Spec.NOSType)
 		}
 
+		if len(lanesPerPort) > 0 && !slices.Contains(meta.NOSTypesCumulus, sp.Spec.NOSType) {
+			return nil, fmt.Errorf("annotation %s is only supported for Cumulus switches, profile %s has NOS type %s", //nolint:err113
+				AnnotationSwitchLanesPerPort, sw.Spec.Profile, sp.Spec.NOSType)
+		}
+
 		for name, speed := range sw.Spec.PortGroupSpeeds {
 			group, exists := sp.Spec.PortGroups[name]
 			if !exists {
@@ -909,6 +944,30 @@ func (sw *Switch) Validate(ctx context.Context, kube kclient.Reader, fabricCfg *
 		for name := range sw.Spec.PortSpeeds {
 			if by, ok := disabledPorts[name]; ok {
 				return nil, fmt.Errorf("port %s is disabled by the breakout of port %s and can't have a speed", name, by) //nolint:err113
+			}
+		}
+
+		for name := range lanesPerPort {
+			if by, ok := disabledPorts[name]; ok {
+				return nil, fmt.Errorf("port %s is disabled by the breakout of port %s and can't have lanes per port", name, by) //nolint:err113
+			}
+
+			port, exists := sp.Spec.Ports[name]
+			if !exists {
+				return nil, fmt.Errorf("annotation %s: port %s not found in switch profile", AnnotationSwitchLanesPerPort, name) //nolint:err113
+			}
+
+			profile := sp.Spec.PortProfiles[port.Profile]
+			if profile.Breakout == nil {
+				return nil, fmt.Errorf("annotation %s: port %s has no breakouts", AnnotationSwitchLanesPerPort, name) //nolint:err113
+			}
+
+			mode, ok := sw.Spec.PortBreakouts[name]
+			if !ok {
+				mode = profile.Breakout.Default
+			}
+			if len(profile.Breakout.Supported[mode].Offsets) < 2 {
+				return nil, fmt.Errorf("annotation %s: port %s isn't broken out with breakout %s", AnnotationSwitchLanesPerPort, name, mode) //nolint:err113
 			}
 		}
 

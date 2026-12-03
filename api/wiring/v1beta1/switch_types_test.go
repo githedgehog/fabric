@@ -784,6 +784,67 @@ func TestSwitchDomainsValidation(t *testing.T) {
 			}),
 		},
 		{
+			name:    "lanes per port annotation",
+			objects: []kclient.Object{disablesSpeedPortProfile},
+			sw: swGen(func(sw *wiringapi.Switch) {
+				sw.Spec.Profile = disablesSpeedPortProfile.Name
+				sw.Spec.PortBreakouts = map[string]string{"E1/1": "4x25G"}
+				sw.Annotations = map[string]string{wiringapi.AnnotationSwitchLanesPerPort: "E1/1: 1\n"}
+			}),
+		},
+		{
+			name: "lanes per port annotation on non-cumulus switch",
+			err:  "annotation fabric.alpha.githedgehog.com/cmls-lanes-per-port is only supported for Cumulus switches",
+			sw: swGen(func(sw *wiringapi.Switch) {
+				sw.Annotations = map[string]string{wiringapi.AnnotationSwitchLanesPerPort: `{"E1/1": 1}`}
+			}),
+		},
+		{
+			name: "invalid lanes per port annotation", err: "parsing annotation fabric.alpha.githedgehog.com/cmls-lanes-per-port",
+			sw: swGen(func(sw *wiringapi.Switch) {
+				sw.Annotations = map[string]string{wiringapi.AnnotationSwitchLanesPerPort: "E1/1,E1/17"}
+			}),
+		},
+		{
+			name: "invalid lanes per port", err: "port E1/1: lanes per port must be 1, 2 or 4, got 3",
+			sw: swGen(func(sw *wiringapi.Switch) {
+				sw.Annotations = map[string]string{wiringapi.AnnotationSwitchLanesPerPort: `{"E1/1": 3}`}
+			}),
+		},
+		{
+			name: "lanes per port of a port that isn't broken out", err: "port E1/1 isn't broken out with breakout 1x100G",
+			objects: []kclient.Object{disablesSpeedPortProfile},
+			sw: swGen(func(sw *wiringapi.Switch) {
+				sw.Spec.Profile = disablesSpeedPortProfile.Name
+				sw.Annotations = map[string]string{wiringapi.AnnotationSwitchLanesPerPort: `{"E1/1": 1}`}
+			}),
+		},
+		{
+			name: "lanes per port of a speed port", err: "port E1/2 has no breakouts",
+			objects: []kclient.Object{disablesSpeedPortProfile},
+			sw: swGen(func(sw *wiringapi.Switch) {
+				sw.Spec.Profile = disablesSpeedPortProfile.Name
+				sw.Annotations = map[string]string{wiringapi.AnnotationSwitchLanesPerPort: `{"E1/2": 1}`}
+			}),
+		},
+		{
+			name: "lanes per port of a disabled port", err: "port E1/2 is disabled by the breakout of port E1/1 and can't have lanes per port",
+			objects: []kclient.Object{disablesSpeedPortProfile},
+			sw: swGen(func(sw *wiringapi.Switch) {
+				sw.Spec.Profile = disablesSpeedPortProfile.Name
+				sw.Spec.PortBreakouts = map[string]string{"E1/1": "4x25G"}
+				sw.Annotations = map[string]string{wiringapi.AnnotationSwitchLanesPerPort: `{"E1/2": 1}`}
+			}),
+		},
+		{
+			name: "lanes per port of an unknown port", err: "port E1/3 not found in switch profile",
+			objects: []kclient.Object{disablesSpeedPortProfile},
+			sw: swGen(func(sw *wiringapi.Switch) {
+				sw.Spec.Profile = disablesSpeedPortProfile.Name
+				sw.Annotations = map[string]string{wiringapi.AnnotationSwitchLanesPerPort: `{"E1/3": 1}`}
+			}),
+		},
+		{
 			name: "max ports with disabled and bonus ports",
 			sw:   swGen(sn5610FullBreakout),
 		},

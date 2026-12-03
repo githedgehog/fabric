@@ -82,7 +82,11 @@ means Spectrum A1.
 - Cumulus configures the number of breakout ports and their speed separately, so the profile breakout modes map to a
   breakout plus a speed.
 - Since Cumulus 5.9 the 4x breakout on 8-lane ports (QSFP-DD, OSFP) uses 2 lanes per port by default. Links to peers
-  on Spectrum-1/2/3 stay down unless `lanes-per-port` is set to 1.
+  on Spectrum-1/2/3 stay down unless `lanes-per-port` is set to 1, and with a 4-lane breakout cable (QSFP+, QSFP28)
+  only the first two sub-ports come up, on the lanes 0 and 2. The number of lanes depends on the cable, so it's set per
+  port with the alpha `fabric.alpha.githedgehog.com/cmls-lanes-per-port` switch annotation, a YAML or JSON map of the
+  broken out ports to the lanes per sub-port, e.g. `{"E1/1": 1, "E1/17": 1}`. With 1 lane per port the sub-port N uses
+  the lane N, so the sub-ports of the existing connections may change.
 
 ### ECMP, RoCE and adaptive routing
 

@@ -2,6 +2,7 @@ apiVersion: agent.githedgehog.com/v1beta1
 kind: Agent
 metadata:
   annotations:
+    fabric.alpha.githedgehog.com/cmls-lanes-per-port: '{"E1/2": 1}'
     fabric.githedgehog.com/route-summ: vpc-01=10.0.1.0/25,vpc-01=10.0.1.128/25,vpc-03=10.0.3.0/24
   creationTimestamp: "2026-02-19T10:22:38Z"
   generation: 16
