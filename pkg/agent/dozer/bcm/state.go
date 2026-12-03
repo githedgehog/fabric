@@ -1041,6 +1041,12 @@ func apiIfaceName(name string, portMap map[string]string, th5VLANs map[string]ui
 	return apiName
 }
 
+// reportedVRF tells the VRFs to report BGP neighbors and BFD peers for, so the host BGP sessions of the VPC VRFs
+// aren't reported
+func reportedVRF(vrf string) bool {
+	return vrf == VRFDefault || strings.HasPrefix(vrf, "VrfI") || strings.HasPrefix(vrf, "VrfE")
+}
+
 func (p *BroadcomProcessor) updateBGPNeighborMetrics(ctx context.Context, reg *switchstate.Registry, swState *agentapi.SwitchState, ag *agentapi.Agent, portMap map[string]string) error {
 	sonicVRFs := &oc.SonicVrf_SonicVrf_VRF{}
 	if err := p.client.Get(ctx, "/sonic-vrf/VRF/VRF_LIST", sonicVRFs, api.DataTypeCONFIG()); err != nil {
@@ -1048,7 +1054,7 @@ func (p *BroadcomProcessor) updateBGPNeighborMetrics(ctx context.Context, reg *s
 	}
 
 	for vrfName := range sonicVRFs.VRF_LIST {
-		if vrfName != VRFDefault && !strings.HasPrefix(vrfName, "VrfI") && !strings.HasPrefix(vrfName, "VrfE") {
+		if !reportedVRF(vrfName) {
 			continue
 		}
 
@@ -2112,6 +2118,9 @@ func (p *BroadcomProcessor) updateBFDPeerMetrics(ctx context.Context, reg *switc
 
 		if vrf == "" {
 			vrf = VRFDefault
+		}
+		if !reportedVRF(vrf) {
+			continue
 		}
 
 		// an unnumbered session runs over an IPv6 link-local address, which is of no use to
