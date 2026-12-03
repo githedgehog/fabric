@@ -486,10 +486,7 @@
         }
       }
     },
-    "ext-ext-snp-01": {},
-    "vpc-vpc-01": {},
-    "vpc-vpc-02": {},
-    "vpc-vpc-03": {}
+    "ext-ext-snp-01": {}
   },
   "bfdPeers": {
     "default": {

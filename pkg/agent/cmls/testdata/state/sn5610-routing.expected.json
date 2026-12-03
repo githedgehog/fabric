@@ -200,42 +200,7 @@
           }
         }
       }
-    },
-    "vpc-hbgp-nvue": {
-      "E1/66": {
-        "enabled": true,
-        "estabTrans": 1,
-        "lastEstab": "2026-11-23T15:46:32Z",
-        "lastRead": null,
-        "lastResetReason": "Waiting for peer OPEN",
-        "lastReset": "2026-11-23T15:46:12Z",
-        "lastWrite": null,
-        "localAS": 65104,
-        "msgs": {
-          "rec": {
-            "keepal": 270,
-            "open": 1
-          },
-          "sent": {
-            "keepal": 270,
-            "open": 1
-          }
-        },
-        "peerAS": 64999,
-        "peerPort": 179,
-        "peerType": "external",
-        "remoteRouterID": "10.70.120.10",
-        "state": "established",
-        "prefixes": {
-          "IPV4_UNICAST": {
-            "rec": 1,
-            "sent": 1
-          }
-        }
-      }
-    },
-    "vpc-vpc-01": {},
-    "vpc-vpc-02": {}
+    }
   },
   "bfdPeers": {
     "default": {

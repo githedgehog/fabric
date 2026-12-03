@@ -173,8 +173,10 @@ type VPCPeer struct {
 	RuleID uint32
 }
 
+const vpcVRFPrefix = "vpc-"
+
 func vpcVRF(vpcName string) string {
-	return "vpc-" + vpcName
+	return vpcVRFPrefix + vpcName
 }
 
 // External is an external attached to the switch, with the external VNI as L3VNI of its VRF

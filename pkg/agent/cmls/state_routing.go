@@ -56,7 +56,8 @@ func apiIfaceName(name string, portMap map[string]string) string {
 	return apiName
 }
 
-// routedVRFs are the VRFs to report BGP neighbors and BFD peers for, all but the management one
+// routedVRFs are the VRFs to report BGP neighbors and BFD peers for, all but the management one and the VPC ones, as
+// the host BGP sessions aren't reported
 func (c *CumulusProcessor) routedVRFs(ctx context.Context) ([]string, error) {
 	vrfs, err := c.nvue.VRFs(ctx)
 	if err != nil {
@@ -65,7 +66,7 @@ func (c *CumulusProcessor) routedVRFs(ctx context.Context) ([]string, error) {
 
 	routed := make([]string, 0, len(vrfs))
 	for _, vrf := range vrfs {
-		if vrf != nvue.VRFMgmt {
+		if vrf != nvue.VRFMgmt && !strings.HasPrefix(vrf, vpcVRFPrefix) {
 			routed = append(routed, vrf)
 		}
 	}

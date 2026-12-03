@@ -1295,10 +1295,7 @@
           }
         }
       }
-    },
-    "vpc-vpc-05": {},
-    "vpc-vpc-06": {},
-    "vpc-vpc-07": {}
+    }
   },
   "bfdPeers": {
     "default": {
