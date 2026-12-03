@@ -43,7 +43,7 @@ const (
 	AnnotationSwitchRouteSumm        = "fabric.githedgehog.com/route-summ"
 	AnnotationSwitchSyslogDebug      = "fabric.githedgehog.com/syslog-debug"
 	AnnotationSwitchBCMMutate        = "fabric.alpha.githedgehog.com/bcm-mutate"
-	AnnotationSwitchPasswordlessSudo = "fabric.githedgehog.com/passwordless-sudo"
+	AnnotationSwitchPasswordlessSudo = "fabric.alpha.githedgehog.com/cmls-passwordless-sudo"
 	AnnotationSwitchLanesPerPort     = "fabric.alpha.githedgehog.com/cmls-lanes-per-port"
 
 	DefaultLinkFlapThreshold        = 3
