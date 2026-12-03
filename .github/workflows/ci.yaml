@@ -151,18 +151,17 @@ jobs:
       - test-build
     uses: githedgehog/fabricator/.github/workflows/run-vlab.yaml@master
     with:
-      # cumulus is skipped on pull_request with ci:-cmls
+      # if pull_request: skip hlab if not ci:+hlab, skip vlab if ci:-vlab, skip upgrade if ci:-upgrade,
+      # skip cumulus if ci:-cmls
       skip: >-
         ${{
           github.event_name == 'pull_request'
           && (
             matrix.hybrid && !contains(github.event.pull_request.labels.*.name, 'ci:+hlab')
             || !matrix.hybrid && contains(github.event.pull_request.labels.*.name, 'ci:-vlab')
-          ) && (
-            !matrix.upgradefrom || contains(github.event.pull_request.labels.*.name, 'ci:-upgrade')
+            || matrix.upgradefrom && contains(github.event.pull_request.labels.*.name, 'ci:-upgrade')
+            || matrix.nos == 'cmls' && contains(github.event.pull_request.labels.*.name, 'ci:-cmls')
           )
-          || github.event_name == 'pull_request'
-          && matrix.nos == 'cmls' && contains(github.event.pull_request.labels.*.name, 'ci:-cmls')
         }}
       fabricatorref: master
       prebuild: "just bump fabric ${{ needs.test-build.outputs.version }} ${{ needs.test-build.outputs.ref }}"
