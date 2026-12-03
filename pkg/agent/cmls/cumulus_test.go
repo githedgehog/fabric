@@ -87,6 +87,25 @@ func TestBuildConfigErrors(t *testing.T) {
 			err:       "port E1/10 isn't available",
 		},
 		{
+			name:    "sn5610-lanes-per-port-not-broken-out",
+			profile: &switchprofile.CumulusNvidiaSN5610,
+			port:    "E1/1",
+			mutate: func(agent *agentapi.Agent) {
+				agent.Annotations = map[string]string{wiringapi.AnnotationSwitchLanesPerPort: `{"E1/1": 1}`}
+			},
+			err: "port E1/1 from annotation fabric.alpha.githedgehog.com/cmls-lanes-per-port isn't broken out",
+		},
+		{
+			name:      "sn5610-lanes-per-port-disabled-port",
+			profile:   &switchprofile.CumulusNvidiaSN5610,
+			breakouts: map[string]string{"E1/9": "8x100G"},
+			port:      "E1/1",
+			mutate: func(agent *agentapi.Agent) {
+				agent.Annotations = map[string]string{wiringapi.AnnotationSwitchLanesPerPort: `{"E1/10": 1}`}
+			},
+			err: "port E1/10 from annotation fabric.alpha.githedgehog.com/cmls-lanes-per-port isn't broken out",
+		},
+		{
 			name:    "vx-port-native-vlan-twice",
 			profile: &switchprofile.CumulusVX,
 			port:    "E1/1",

@@ -108,7 +108,12 @@
         {{- if $port.Breakout }}
         link:
           breakout:
+            {{- if $port.LanesPerPort }}
+            {{ $port.Breakout }}:
+              lanes-per-port: '{{ $port.LanesPerPort }}'
+            {{- else }}
             {{ $port.Breakout }}: {}
+            {{- end }}
         {{- else }}
         {{- if $port.Description }}
         description: {{ $port.Description }}

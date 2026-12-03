@@ -230,6 +230,7 @@ type IPv4Namespace struct {
 type PortConfig struct {
 	Name            string
 	Breakout        string
+	LanesPerPort    uint8
 	Speed           string
 	AutoNeg         string
 	FEC             string
@@ -339,6 +340,8 @@ type SubnetConfig struct {
 	HostBGP       bool
 }
 
+const breakoutDisabled = "disabled"
+
 func buildConfig(agent *agentapi.Agent) (*bytes.Buffer, error) {
 	isSpine := agent.IsSpineLeaf() && agent.Spec.Switch.Role.IsSpine()
 	isLeaf := agent.IsSpineLeaf() && agent.Spec.Switch.Role.IsLeaf()
@@ -401,7 +404,7 @@ func buildConfig(agent *agentapi.Agent) (*bytes.Buffer, error) {
 	breakouts := map[string]string{}
 	for portName, port := range agent.Spec.SwitchProfile.Ports {
 		if _, ok := disabled[portName]; ok {
-			breakouts[portName] = "disabled"
+			breakouts[portName] = breakoutDisabled
 			apiPortNames = append(apiPortNames, portName)
 
 			continue
@@ -441,6 +444,16 @@ func buildConfig(agent *agentapi.Agent) (*bytes.Buffer, error) {
 	}
 	wiringapi.SortPortNames(apiPortNames)
 
+	lanesPerPort, err := wiringapi.SwitchLanesPerPort(agent.Annotations)
+	if err != nil {
+		return nil, fmt.Errorf("getting lanes per port: %w", err)
+	}
+	for portName := range lanesPerPort {
+		if breakout, ok := breakouts[portName]; !ok || breakout == breakoutDisabled {
+			return nil, fmt.Errorf("port %s from annotation %s isn't broken out", portName, wiringapi.AnnotationSwitchLanesPerPort) //nolint:err113
+		}
+	}
+
 	autoNegAllowed, autoNegDefault, err := agent.Spec.SwitchProfile.GetAutoNegsDefaultsFor(&agent.Spec.Switch)
 	if err != nil {
 		return nil, fmt.Errorf("getting auto-negotiation defaults: %w", err)
@@ -452,8 +465,9 @@ func buildConfig(agent *agentapi.Agent) (*bytes.Buffer, error) {
 	for _, apiPortName := range apiPortNames {
 		if breakout, ok := breakouts[apiPortName]; ok {
 			ports = append(ports, &PortConfig{
-				Name:     agent.Spec.SwitchProfile.Ports[apiPortName].NOSName,
-				Breakout: breakout,
+				Name:         agent.Spec.SwitchProfile.Ports[apiPortName].NOSName,
+				Breakout:     breakout,
+				LanesPerPort: lanesPerPort[apiPortName],
 			})
 
 			continue

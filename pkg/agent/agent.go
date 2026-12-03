@@ -1032,6 +1032,7 @@ func knownAnnotations(agent *agentapi.Agent) map[string]string {
 	for _, key := range []string{
 		wiringapi.AnnotationSwitchSyslogDebug, wiringapi.AnnotationSwitchRouteSumm,
 		wiringapi.AnnotationSwitchBCMMutate, wiringapi.AnnotationSwitchPasswordlessSudo,
+		wiringapi.AnnotationSwitchLanesPerPort,
 	} {
 		if value, ok := agent.Annotations[key]; ok {
 			known[key] = value

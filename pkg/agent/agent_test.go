@@ -67,14 +67,16 @@ func TestKnownAnnotations(t *testing.T) {
 	require.Empty(t, knownAnnotations(&agentapi.Agent{}))
 
 	require.Equal(t, map[string]string{
-		wiringapi.AnnotationSwitchSyslogDebug: "true",
-		wiringapi.AnnotationSwitchRouteSumm:   "",
-		wiringapi.AnnotationSwitchBCMMutate:   "rules: []",
+		wiringapi.AnnotationSwitchSyslogDebug:  "true",
+		wiringapi.AnnotationSwitchRouteSumm:    "",
+		wiringapi.AnnotationSwitchBCMMutate:    "rules: []",
+		wiringapi.AnnotationSwitchLanesPerPort: "E1/1: 1",
 	}, knownAnnotations(&agentapi.Agent{Annotations: map[string]string{
-		wiringapi.AnnotationSwitchSyslogDebug: "true",
-		wiringapi.AnnotationSwitchRouteSumm:   "",
-		wiringapi.AnnotationSwitchBCMMutate:   "rules: []",
-		"fabric.githedgehog.com/topology":     "spine-leaf",
-		"other":                               "value",
+		wiringapi.AnnotationSwitchSyslogDebug:  "true",
+		wiringapi.AnnotationSwitchRouteSumm:    "",
+		wiringapi.AnnotationSwitchBCMMutate:    "rules: []",
+		wiringapi.AnnotationSwitchLanesPerPort: "E1/1: 1",
+		"fabric.githedgehog.com/topology":      "spine-leaf",
+		"other":                                "value",
 	}}))
 }
