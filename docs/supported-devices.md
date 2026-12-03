@@ -19,6 +19,7 @@
 | NVIDIA SN2700 | **spine**, **leaf** | NVIDIA Spectrum | 32xQSFP28-100G |
 | NVIDIA SN3700C | **spine**, **leaf** | NVIDIA Spectrum-2 | 32xQSFP28-100G |
 | NVIDIA SN4600 | **spine**, **leaf** | NVIDIA Spectrum-3 | 64xQSFP56-200G |
+| NVIDIA SN4600C | **spine**, **leaf** | NVIDIA Spectrum-3 | 64xQSFP28-100G |
 | NVIDIA SN4700 | **spine**, **leaf** | NVIDIA Spectrum-3 | 32xQSFPDD-400G |
 | NVIDIA SN5600 | **spine**, **leaf** | NVIDIA Spectrum-4 | 64xOSFP-800G, 1xSFP28-25G |
 | NVIDIA SN5610 | **spine**, **leaf** | NVIDIA Spectrum-4 | 64xOSFP-800G, 2xSFP28-25G |

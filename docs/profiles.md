@@ -25,6 +25,7 @@ features and port naming scheme.
 | [NVIDIA SN2700](#nvidia-sn2700) | **spine**, **leaf** | NVIDIA Spectrum | 32xQSFP28-100G |
 | [NVIDIA SN3700C](#nvidia-sn3700c) | **spine**, **leaf** | NVIDIA Spectrum-2 | 32xQSFP28-100G |
 | [NVIDIA SN4600](#nvidia-sn4600) | **spine**, **leaf** | NVIDIA Spectrum-3 | 64xQSFP56-200G |
+| [NVIDIA SN4600C](#nvidia-sn4600c) | **spine**, **leaf** | NVIDIA Spectrum-3 | 64xQSFP28-100G |
 | [NVIDIA SN4700](#nvidia-sn4700) | **spine**, **leaf** | NVIDIA Spectrum-3 | 32xQSFPDD-400G |
 | [NVIDIA SN5600](#nvidia-sn5600) | **spine**, **leaf** | NVIDIA Spectrum-4 | 64xOSFP-800G, 1xSFP28-25G |
 | [NVIDIA SN5610](#nvidia-sn5610) | **spine**, **leaf** | NVIDIA Spectrum-4 | 64xOSFP-800G, 2xSFP28-25G |
@@ -61,6 +62,7 @@ The following table shows which features are supported by each switch profile:
 | [NVIDIA SN2700](#nvidia-sn2700) | :material-check: | :material-check: | :material-check: | :material-check: | :material-check: | :material-close: | N/A | :material-close: |
 | [NVIDIA SN3700C](#nvidia-sn3700c) | :material-check: | :material-check: | :material-check: | :material-check: | :material-check: | :material-check: | N/A | :material-close: |
 | [NVIDIA SN4600](#nvidia-sn4600) | :material-check: | :material-check: | :material-check: | :material-check: | :material-check: | :material-check: | N/A | :material-close: |
+| [NVIDIA SN4600C](#nvidia-sn4600c) | :material-check: | :material-check: | :material-check: | :material-check: | :material-check: | :material-check: | N/A | :material-close: |
 | [NVIDIA SN4700](#nvidia-sn4700) | :material-check: | :material-check: | :material-check: | :material-check: | :material-check: | :material-check: | N/A | :material-close: |
 | [NVIDIA SN5600](#nvidia-sn5600) | :material-check: | :material-check: | :material-check: | :material-check: | :material-check: | :material-check: | N/A | :material-close: |
 | [NVIDIA SN5610](#nvidia-sn5610) | :material-check: | :material-check: | :material-check: | :material-check: | :material-check: | :material-check: | N/A | :material-close: |
@@ -1657,6 +1659,105 @@ Label column is a port label on a physical switch.
 | E1/62 | 62 | Breakout |  | 1x200G | 1x100G, 1x200G, 1x25G, 1x50G, 2x100G, 2x10G, 2x1G, 2x25G, 2x50G |
 | E1/63 | 63 | Breakout (mode with \* disables E1/64) |  | 1x200G | 1x100G, 1x200G, 1x25G, 1x50G, 2x100G, 2x10G, 2x1G, 2x25G, 2x50G, 4x10G\*, 4x25G\*, 4x50G\* |
 | E1/64 | 64 | Breakout |  | 1x200G | 1x100G, 1x200G, 1x25G, 1x50G, 2x100G, 2x10G, 2x1G, 2x25G, 2x50G |
+
+
+## NVIDIA SN4600C
+
+Profile Name (to use in switch object `.spec.profile`): **nvidia-sn4600c**
+
+**Supported roles**: **spine**, **leaf**
+
+Switch Silicon: **NVIDIA Spectrum-3**
+
+Ports Summary: **64xQSFP28-100G**
+
+Notes: Breaking out an odd port into 4 ports disables the even port next to it.
+
+**Supported features:**
+
+- Subinterfaces: true
+- ACLs: true
+- L2VNI: true
+- L3VNI: true
+- RoCE: true
+- ESLAG: true
+- ECMP RoCE QPN hashing: N/A
+
+**Hardware Resources:**
+
+- Maximum ports supported: **128**
+
+**Available Ports:**
+
+Label column is a port label on a physical switch.
+
+| Port | Label | Type | Group | Default | Supported |
+|------|-------|------|-------|---------|-----------|
+| M1 |  | Management |  |  |  |
+| E1/1 | 1 | Breakout (mode with \* disables E1/2) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/2 | 2 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/3 | 3 | Breakout (mode with \* disables E1/4) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/4 | 4 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/5 | 5 | Breakout (mode with \* disables E1/6) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/6 | 6 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/7 | 7 | Breakout (mode with \* disables E1/8) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/8 | 8 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/9 | 9 | Breakout (mode with \* disables E1/10) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/10 | 10 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/11 | 11 | Breakout (mode with \* disables E1/12) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/12 | 12 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/13 | 13 | Breakout (mode with \* disables E1/14) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/14 | 14 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/15 | 15 | Breakout (mode with \* disables E1/16) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/16 | 16 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/17 | 17 | Breakout (mode with \* disables E1/18) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/18 | 18 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/19 | 19 | Breakout (mode with \* disables E1/20) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/20 | 20 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/21 | 21 | Breakout (mode with \* disables E1/22) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/22 | 22 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/23 | 23 | Breakout (mode with \* disables E1/24) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/24 | 24 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/25 | 25 | Breakout (mode with \* disables E1/26) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/26 | 26 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/27 | 27 | Breakout (mode with \* disables E1/28) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/28 | 28 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/29 | 29 | Breakout (mode with \* disables E1/30) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/30 | 30 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/31 | 31 | Breakout (mode with \* disables E1/32) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/32 | 32 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/33 | 33 | Breakout (mode with \* disables E1/34) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/34 | 34 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/35 | 35 | Breakout (mode with \* disables E1/36) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/36 | 36 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/37 | 37 | Breakout (mode with \* disables E1/38) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/38 | 38 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/39 | 39 | Breakout (mode with \* disables E1/40) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/40 | 40 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/41 | 41 | Breakout (mode with \* disables E1/42) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/42 | 42 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/43 | 43 | Breakout (mode with \* disables E1/44) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/44 | 44 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/45 | 45 | Breakout (mode with \* disables E1/46) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/46 | 46 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/47 | 47 | Breakout (mode with \* disables E1/48) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/48 | 48 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/49 | 49 | Breakout (mode with \* disables E1/50) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/50 | 50 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/51 | 51 | Breakout (mode with \* disables E1/52) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/52 | 52 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/53 | 53 | Breakout (mode with \* disables E1/54) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/54 | 54 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/55 | 55 | Breakout (mode with \* disables E1/56) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/56 | 56 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/57 | 57 | Breakout (mode with \* disables E1/58) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/58 | 58 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/59 | 59 | Breakout (mode with \* disables E1/60) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/60 | 60 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/61 | 61 | Breakout (mode with \* disables E1/62) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/62 | 62 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
+| E1/63 | 63 | Breakout (mode with \* disables E1/64) |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G, 4x10G\*, 4x25G\* |
+| E1/64 | 64 | Breakout |  | 1x100G | 1x100G, 1x10G, 1x25G, 1x40G, 1x50G, 2x10G, 2x25G, 2x50G |
 
 
 ## NVIDIA SN4700
