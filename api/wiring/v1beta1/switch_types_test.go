@@ -732,7 +732,7 @@ func TestSwitchDomainsValidation(t *testing.T) {
 			}),
 		},
 		{
-			name: "invalid passwordless sudo annotation", err: "annotation fabric.githedgehog.com/passwordless-sudo must be a boolean",
+			name: "invalid passwordless sudo annotation", err: "annotation fabric.alpha.githedgehog.com/cmls-passwordless-sudo must be a boolean",
 			sw: swGen(func(sw *wiringapi.Switch) {
 				sw.Spec.Profile = switchprofile.CumulusVX.Name
 				sw.Annotations = map[string]string{wiringapi.AnnotationSwitchPasswordlessSudo: "no-way"}
@@ -740,7 +740,7 @@ func TestSwitchDomainsValidation(t *testing.T) {
 		},
 		{
 			name: "passwordless sudo annotation on non-cumulus switch",
-			err:  "annotation fabric.githedgehog.com/passwordless-sudo is only supported for Cumulus switches",
+			err:  "annotation fabric.alpha.githedgehog.com/cmls-passwordless-sudo is only supported for Cumulus switches",
 			sw: swGen(func(sw *wiringapi.Switch) {
 				sw.Annotations = map[string]string{wiringapi.AnnotationSwitchPasswordlessSudo: "true"}
 			}),
