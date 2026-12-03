@@ -37,3 +37,20 @@ func TestAPIIfaceName(t *testing.T) {
 		})
 	}
 }
+
+// The host BGP sessions of the VPC VRFs aren't reported, neither the BGP neighbors nor the BFD peers.
+func TestReportedVRF(t *testing.T) {
+	for _, tt := range []struct {
+		vrf  string
+		want bool
+	}{
+		{vrf: VRFDefault, want: true},
+		{vrf: extVrfName("ext-01"), want: true},
+		{vrf: vrfName("Iipns-01"), want: true},
+		{vrf: vpcVrfName("vpc-01"), want: false},
+	} {
+		t.Run(tt.vrf, func(t *testing.T) {
+			require.Equal(t, tt.want, reportedVRF(tt.vrf))
+		})
+	}
+}
