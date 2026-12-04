@@ -115,7 +115,6 @@ acls:
         action: DROP
         destinationAddress: 10.0.0.0/16
         protocol: IP
-        sourceAddress: 10.0.0.0/16
       "65535":
         action: ACCEPT
         protocol: IP
