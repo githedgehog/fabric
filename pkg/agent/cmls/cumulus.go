@@ -57,6 +57,7 @@ type ConfigIn struct {
 	ManagementIP     string
 	ProtocolIP       string
 	VTEPIP           string
+	VTEPSubnet       string
 	ASN              uint32
 	RouterID         string
 	VXLANSource      string
@@ -69,7 +70,7 @@ type ConfigIn struct {
 	BFD              bool
 	BaseVPCCommunity string
 	BGPNeighbors     []BGPNeighbor
-	StaticExtSubnets map[uint32]string // subnet ID -> static external link subnet or routed subnet in the default VRF
+	StaticExtSubnets map[uint32]string // subnet ID -> static external link subnet or routed subnet in the default VRF, of the whole fabric on a spine
 	StaticRoutes     map[string][]string
 	Gateway          *GatewayConfig
 	GatewayPrios     []GatewayPrio
@@ -110,8 +111,7 @@ type BGPNeighbor struct {
 }
 
 type GatewayConfig struct {
-	ASN        uint32
-	VTEPSubnet string
+	ASN uint32
 }
 
 // GatewayPrio is a gateway priority community, the routes with a higher priority (a lower number) get a higher local
@@ -127,6 +127,7 @@ type VPC struct {
 	Name        string
 	VRF         string
 	VNI         uint32
+	IRBVLAN     uint16
 	Subnets     map[uint32]string // subnet VNI % 100 -> subnet, as NVUE only allows a single prefix per rule
 	RouteSumm   []string
 	Peers       []VPCPeer
@@ -184,6 +185,7 @@ type External struct {
 	Name              string
 	VRF               string
 	VNI               uint32
+	IRBVLAN           uint16
 	Static            bool
 	Routes            map[string][]string
 	Neighbors         []*ExternalNeighbor
@@ -588,11 +590,7 @@ func buildConfig(agent *agentapi.Agent) (*bytes.Buffer, error) {
 					if asn == 0 {
 						return nil, fmt.Errorf("conn %s: no gateway ASN for domain %s", connName, domains[0]) //nolint:err113
 					}
-					vtepSubnet, err := netip.ParsePrefix(agent.Spec.Config.VTEPSubnet)
-					if err != nil {
-						return nil, fmt.Errorf("conn %s: parsing VTEP subnet: %w", connName, err)
-					}
-					gateway = &GatewayConfig{ASN: asn, VTEPSubnet: vtepSubnet.Masked().String()}
+					gateway = &GatewayConfig{ASN: asn}
 				}
 
 				ip, err := netip.ParsePrefix(link.Switch.IP)
@@ -927,10 +925,17 @@ func buildConfig(agent *agentapi.Agent) (*bytes.Buffer, error) {
 			slices.Sort(routes[prefix.String()])
 		}
 
+		// the L3VNI VLAN is pinned so the external SVIs have a known name, and VRFs never collide with them
+		irbVLAN := agent.Spec.Catalog.IRBVLANs[vpcName]
+		if irbVLAN == 0 {
+			return nil, fmt.Errorf("vpc %s: no IRB VLAN", vpcName) //nolint:err113
+		}
+
 		vpcs = append(vpcs, VPC{
 			Name:        vpcName,
 			VRF:         vpcVRF(vpcName),
 			VNI:         vpcVNIs[vpcName],
+			IRBVLAN:     irbVLAN,
 			Subnets:     subnets,
 			RouteSumm:   routeSumm[vpcName],
 			Peers:       slices.SortedFunc(slices.Values(peers[vpcName]), func(a, b VPCPeer) int { return cmp.Compare(a.Name, b.Name) }),
@@ -968,7 +973,14 @@ func buildConfig(agent *agentapi.Agent) (*bytes.Buffer, error) {
 			if vni == 0 {
 				return nil, fmt.Errorf("external %s: no VNI", attach.External) //nolint:err113
 			}
-			ext = &External{Name: attach.External, VRF: extVRF(attach.External), VNI: vni, Routes: map[string][]string{}}
+			irbVLAN := agent.Spec.Catalog.IRBVLANs[librarian.ReqForExt(attach.External)]
+			if irbVLAN == 0 {
+				return nil, fmt.Errorf("external %s: no IRB VLAN", attach.External) //nolint:err113
+			}
+			ext = &External{
+				Name: attach.External, VRF: extVRF(attach.External), VNI: vni, IRBVLAN: irbVLAN,
+				IPv4Namespace: extSpec.IPv4Namespace, Routes: map[string][]string{},
+			}
 			externals[attach.External] = ext
 		}
 
@@ -1111,14 +1123,40 @@ func buildConfig(agent *agentapi.Agent) (*bytes.Buffer, error) {
 	staticRoutes := map[string][]string{}
 	for _, connName := range slices.Sorted(maps.Keys(agent.Spec.Connections)) {
 		conn := agent.Spec.Connections[connName]
-		if conn.StaticExternal == nil || conn.StaticExternal.Link.Switch.DeviceName() != agent.Name {
+		if conn.StaticExternal == nil {
+			continue
+		}
+		cfg := conn.StaticExternal.Link.Switch
+
+		// the spines get the default VRF ones of all the leaves only to pass their subnets on, so a broken one is skipped
+		// rather than failing the spine
+		if cfg.DeviceName() != agent.Name {
+			if !isSpine || conn.StaticExternal.WithinVPC != "" {
+				continue
+			}
+			subnets := slices.Clone(cfg.Subnets)
+			if ip, err := netip.ParsePrefix(cfg.IP); err == nil {
+				subnets = append(subnets, ip.Masked().String())
+			} else {
+				slog.Warn("Skipping the link subnet of a static external of another switch", "conn", connName, "ip", cfg.IP)
+			}
+			for _, subnet := range subnets {
+				prefix, err := netip.ParsePrefix(subnet)
+				id := agent.Spec.Catalog.SubnetIDs[subnet]
+				if err != nil || !prefix.Addr().Is4() || id < 100 || id >= 65000 {
+					slog.Warn("Skipping a static external subnet of another switch", "conn", connName, "subnet", subnet, "id", id)
+
+					continue
+				}
+				staticExtSubnets[id] = prefix.String()
+			}
+
 			continue
 		}
 		if !isLeaf {
 			return nil, fmt.Errorf("conn %s: static externals are only supported on leaves", connName) //nolint:err113
 		}
 
-		cfg := conn.StaticExternal.Link.Switch
 		ip, err := netip.ParsePrefix(cfg.IP)
 		if err != nil || !ip.Addr().Is4() {
 			return nil, fmt.Errorf("conn %s: invalid IP %q", connName, cfg.IP) //nolint:err113
@@ -1184,7 +1222,10 @@ func buildConfig(agent *agentapi.Agent) (*bytes.Buffer, error) {
 		}
 	}
 
-	// the traffic from the fabric to the IPv4 namespace subnets mustn't leave through an external
+	// the traffic from the fabric to the IPv4 namespace subnets mustn't leave through an external, nor come back from
+	// another border leaf over the external VNI: when the local session is down, the VPCs can pick the leaked EVPN path
+	// of the external VRF, and the other border leaf would route it to any VPC leaked into its external VRF. Matching only
+	// the destination also covers the sources SNATed by the gateway.
 	for _, nsName := range slices.Sorted(maps.Keys(egressNamespaces)) {
 		ns, ok := agent.Spec.IPv4Namespaces[nsName]
 		if !ok {
@@ -1608,6 +1649,16 @@ func buildConfig(agent *agentapi.Agent) (*bytes.Buffer, error) {
 		return strings.Compare(a.Name, b.Name)
 	})
 
+	// the spines pass all the VTEPs on to the leaves, the gateway gets them all
+	vtepSubnet := ""
+	if isSpine || gateway != nil {
+		prefix, err := netip.ParsePrefix(agent.Spec.Config.VTEPSubnet)
+		if err != nil {
+			return nil, fmt.Errorf("parsing VTEP subnet %q: %w", agent.Spec.Config.VTEPSubnet, err)
+		}
+		vtepSubnet = prefix.Masked().String()
+	}
+
 	cfgIn := ConfigIn{
 		Hostname:         agent.Name,
 		Users:            users,
@@ -1615,6 +1666,7 @@ func buildConfig(agent *agentapi.Agent) (*bytes.Buffer, error) {
 		ManagementIP:     agent.Spec.Switch.IP,
 		ProtocolIP:       agent.Spec.Switch.ProtocolIP,
 		VTEPIP:           agent.Spec.Switch.VTEPIP,
+		VTEPSubnet:       vtepSubnet,
 		ASN:              agent.Spec.Switch.ASN,
 		RouterID:         protocolIP.Addr().String(),
 		VXLANSource:      vtepIP.Addr().String(),
@@ -2014,7 +2066,6 @@ func externalBGPPolicy(agent *agentapi.Agent, ext *External, extSpec vpcapi.Exte
 		return fmt.Errorf("external %s: ipv4 namespace %s not found", ext.Name, extSpec.IPv4Namespace) //nolint:err113
 	}
 
-	ext.IPv4Namespace = extSpec.IPv4Namespace
 	ext.InboundCommunity = extSpec.InboundCommunity
 	ext.OutboundCommunity = extSpec.OutboundCommunity
 	// the inbound community stays on the routes, as the import of the external routes into the VPCs matches it

@@ -6,8 +6,10 @@ package cmls
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -540,6 +542,18 @@ func TestBuildConfigErrors(t *testing.T) {
 			err: "external ext-01: no VNI",
 		},
 		{
+			name:    "vx-ext-no-irb-vlan",
+			profile: &switchprofile.CumulusVX,
+			port:    "E1/1",
+			mutate: func(agent *agentapi.Agent) {
+				withExtAttachments(map[string]vpcapi.ExternalAttachmentSpec{
+					"leaf-01--ext-01": {Connection: "leaf-01--external", External: "ext-01"},
+				})(agent)
+				delete(agent.Spec.Catalog.IRBVLANs, "ext@ext-01")
+			},
+			err: "external ext-01: no IRB VLAN",
+		},
+		{
 			name:    "vx-ext-attach-invalid-ip",
 			profile: &switchprofile.CumulusVX,
 			port:    "E1/1",
@@ -923,6 +937,13 @@ func TestBuildConfigErrors(t *testing.T) {
 			err:     "vpc vpc-01: no VNI",
 		},
 		{
+			name:    "vx-vpc-no-irb-vlan",
+			profile: &switchprofile.CumulusVX,
+			port:    "E1/1",
+			mutate:  func(agent *agentapi.Agent) { delete(agent.Spec.Catalog.IRBVLANs, "vpc-01") },
+			err:     "vpc vpc-01: no IRB VLAN",
+		},
+		{
 			name:    "vx-vpc-vni-not-multiple-of-100",
 			profile: &switchprofile.CumulusVX,
 			port:    "E1/1",
@@ -987,6 +1008,7 @@ func TestBuildConfigErrors(t *testing.T) {
 					Catalog: agentapi.CatalogSpec{
 						VPCVNIs:       map[string]uint32{"vpc-01": 100, "vpc-02": 200},
 						VPCSubnetVNIs: map[string]map[string]uint32{"vpc-01": {"default": 101}, "vpc-02": {"default": 201}},
+						IRBVLANs:      map[string]uint16{"vpc-01": 3001, "vpc-02": 3002},
 					},
 				},
 			}
@@ -1092,6 +1114,7 @@ func withExtAttachments(attaches map[string]vpcapi.ExternalAttachmentSpec) func(
 			Static:        &vpcapi.ExternalStaticSpec{Prefixes: []string{"0.0.0.0/0"}},
 		}}
 		agent.Spec.Catalog.VPCVNIs["ext@ext-01"] = 300
+		agent.Spec.Catalog.IRBVLANs["ext@ext-01"] = 3000
 		agent.Spec.Config.BaseVPCCommunity = testBaseVPCCommunity
 		agent.Spec.IPv4Namespaces = map[string]vpcapi.IPv4NamespaceSpec{"default": {Subnets: []string{"10.0.0.0/16"}}}
 		agent.Spec.ExternalAttachments = attaches
@@ -1242,6 +1265,76 @@ func TestBuildConfig(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestBuildConfigLeafPassesGatewayVTEPs(t *testing.T) {
+	agData, err := os.ReadFile(filepath.Join(testdataDir, "vx-leaf-01.in.agent.yaml"))
+	require.NoError(t, err, "reading agent file")
+	ag := &agentapi.Agent{}
+	require.NoError(t, kyaml.Unmarshal(agData, ag), "unmarshalling agent data")
+	ag.Spec.SwitchProfile = switchprofile.CumulusVX.Spec.DeepCopy()
+	ag.Spec.Connections["leaf-01--gateway--gateway-1"] = wiringapi.ConnectionSpec{Gateway: &wiringapi.ConnGateway{
+		Links: []wiringapi.GatewayLink{{
+			Switch:  wiringapi.ConnFabricLinkSwitch{BasePortName: wiringapi.BasePortName{Port: "leaf-01/E1/30"}, IP: "172.30.128.20/31"},
+			Gateway: wiringapi.ConnGatewayLinkGateway{BasePortName: wiringapi.BasePortName{Port: "gateway-1/enp2s1"}, IP: "172.30.128.21/31"},
+		}},
+	}}
+
+	cfg, err := buildConfig(ag)
+	require.NoError(t, err, "building full config")
+
+	var parsed []struct {
+		Set struct {
+			Router struct {
+				Policy struct {
+					RouteMap map[string]struct {
+						Rule map[string]struct {
+							Match map[string]string `json:"match"`
+						} `json:"rule"`
+					} `json:"route-map"`
+				} `json:"policy"`
+			} `json:"router"`
+		} `json:"set"`
+	}
+	require.NoError(t, kyaml.Unmarshal(cfg.Bytes(), &parsed), "parsing full config")
+	require.Len(t, parsed, 1)
+	require.Equal(t,
+		map[string]string{"as-path-list": "gateway-origin", "ip-prefix-list": "all-vtep-prefixes", "type": "ipv4"},
+		parsed[0].Set.Router.Policy.RouteMap["underlay-to-spines"].Rule["30"].Match,
+	)
+}
+
+func TestBuildConfigSpineSkipsBrokenStaticExternal(t *testing.T) {
+	agData, err := os.ReadFile(filepath.Join(testdataDir, "vx-spine-01.in.agent.yaml"))
+	require.NoError(t, err, "reading agent file")
+	ag := &agentapi.Agent{}
+	require.NoError(t, kyaml.Unmarshal(agData, ag), "unmarshalling agent data")
+	ag.Spec.SwitchProfile = switchprofile.CumulusVX.Spec.DeepCopy()
+	delete(ag.Spec.Catalog.SubnetIDs, "10.198.0.0/24")
+
+	cfg, err := buildConfig(ag)
+	require.NoError(t, err, "building full config")
+
+	var parsed []struct {
+		Set struct {
+			Router struct {
+				Policy struct {
+					PrefixList map[string]struct {
+						Rule map[string]struct {
+							Match map[string]any `json:"match"`
+						} `json:"rule"`
+					} `json:"prefix-list"`
+				} `json:"policy"`
+			} `json:"router"`
+		} `json:"set"`
+	}
+	require.NoError(t, kyaml.Unmarshal(cfg.Bytes(), &parsed), "parsing full config")
+	require.Len(t, parsed, 1)
+	subnets := []string{}
+	for _, rule := range parsed[0].Set.Router.Policy.PrefixList["static-ext-subnets"].Rule {
+		subnets = slices.AppendSeq(subnets, maps.Keys(rule.Match))
+	}
+	require.ElementsMatch(t, []string{"10.199.0.0/16", "172.31.1.0/24"}, subnets)
 }
 
 // requireNoNulls fails on a null anywhere in a generated config, as NVUE rejects a set with a null value, which is what
