@@ -85,6 +85,11 @@ spec:
                 description: Domains is the set of spine layers in this Fabric, at
                   least one is required
                 type: object
+              enableGTSM:
+                description: |-
+                  EnableGTSM uses GTSM (TTL security) on the BGP sessions between switches. Both ends of a session need it, so
+                  enable it only once every switch runs an agent that supports it. Only SONiC switches use it.
+                type: boolean
               leafASNEnd:
                 description: LeafASNEnd is the last ASN of the range leaves of this
                   Fabric are allocated from

@@ -2375,6 +2375,7 @@
         config:
           as: 65102
           as-notation: ASDOT
+          fast-external-failover: true
           network-import-check: true
           router-id: 172.30.8.3
   weight: 80
@@ -2396,6 +2397,7 @@
         config:
           as: 65102
           as-notation: ASDOT
+          fast-external-failover: true
           network-import-check: true
           router-id: 172.30.8.3
   weight: 80
@@ -2417,6 +2419,7 @@
         config:
           as: 65102
           as-notation: ASDOT
+          fast-external-failover: true
           network-import-check: true
           router-id: 172.30.8.3
   weight: 80
@@ -2438,6 +2441,7 @@
         config:
           as: 65102
           as-notation: ASDOT
+          fast-external-failover: true
           network-import-check: true
           router-id: 172.30.8.3
   weight: 80

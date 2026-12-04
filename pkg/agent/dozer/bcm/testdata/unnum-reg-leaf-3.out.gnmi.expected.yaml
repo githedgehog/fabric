@@ -623,6 +623,7 @@ network-instances:
             config:
               as: 65102
               as-notation: ASDOT
+              fast-external-failover: true
               network-import-check: true
               router-id: 172.30.8.4
           neighbors:
@@ -694,6 +695,7 @@ network-instances:
             config:
               as: 65102
               as-notation: ASDOT
+              fast-external-failover: true
               network-import-check: true
               router-id: 172.30.8.4
         identifier: BGP
@@ -764,6 +766,7 @@ network-instances:
             config:
               as: 65102
               as-notation: ASDOT
+              fast-external-failover: true
               network-import-check: true
               router-id: 172.30.8.4
         identifier: BGP
@@ -825,6 +828,7 @@ network-instances:
             config:
               as: 65102
               as-notation: ASDOT
+              fast-external-failover: true
               network-import-check: true
               router-id: 172.30.8.4
         identifier: BGP
@@ -884,6 +888,7 @@ network-instances:
             config:
               as: 65102
               as-notation: ASDOT
+              fast-external-failover: true
               network-import-check: true
               router-id: 172.30.8.4
           neighbors:
