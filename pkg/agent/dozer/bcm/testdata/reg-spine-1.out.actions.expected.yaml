@@ -972,7 +972,6 @@
       ipv4:
         config:
           destination-address: 10.0.0.0/16
-          source-address: 10.0.0.0/16
       sequence-id: 1
   weight: 78
 - path: /acl/acl-sets/acl-set[name=no-ipns-peering--default][type=ACL_IPV4]/acl-entries/acl-entry

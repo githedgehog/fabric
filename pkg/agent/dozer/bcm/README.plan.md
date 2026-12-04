@@ -287,7 +287,7 @@ routed to an external device in the presence of external peerings:
     ```
     ip access-list no-ipns-peering--default
      remark "Prevent VPCs to cross-talk via the external"
-     seq 1 deny ip 10.0.0.0/16 10.0.0.0/16
+     seq 1 deny ip any 10.0.0.0/16
      seq 65535 permit ip any any
     ```
 

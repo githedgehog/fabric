@@ -1175,13 +1175,10 @@ func planExternals(agent *agentapi.Agent, spec *dozer.Spec) error {
 
 		aclName := ipNsNoExtPeeringACLName(ipnsName)
 		entries := map[uint32]*dozer.SpecACLEntry{}
-		for iSrc, src := range ipns.Subnets {
-			for iDst, dst := range ipns.Subnets {
-				entries[uint32(iSrc*100+iDst+1)] = &dozer.SpecACLEntry{
-					SourceAddress:      new(src),
-					DestinationAddress: new(dst),
-					Action:             dozer.SpecACLEntryActionDrop,
-				}
+		for iDst, dst := range ipns.Subnets {
+			entries[uint32(iDst+1)] = &dozer.SpecACLEntry{
+				DestinationAddress: new(dst),
+				Action:             dozer.SpecACLEntryActionDrop,
 			}
 		}
 		entries[65535] = &dozer.SpecACLEntry{

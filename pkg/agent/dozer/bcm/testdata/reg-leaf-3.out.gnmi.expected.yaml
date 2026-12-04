@@ -126,7 +126,6 @@ acl:
           ipv4:
             config:
               destination-address: 10.0.0.0/16
-              source-address: 10.0.0.0/16
           sequence-id: 1
         - actions:
             config:
