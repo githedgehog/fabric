@@ -281,13 +281,23 @@
         vlan: {{ $subnet.VLAN }}
         vrf: {{ $subnet.VRF }}
       {{- end }}
-      {{- /* NVUE creates the L3VNI SVIs on br_l3vni, this only binds the ACL */}}
+      {{- /* NVUE creates the L3VNI SVIs on br_l3vni, these only disable IPv6 and, for externals, bind the ACL */}}
+      {{- range $vpc := $.VPCs }}
+      vlan{{ $vpc.IRBVLAN }}_l3:
+        base-interface: br_l3vni
+        ipv6:
+          state: disabled
+        type: svi
+        vlan: {{ $vpc.IRBVLAN }}
+      {{- end }}
       {{- range $ext := $.Externals }}
       vlan{{ $ext.IRBVLAN }}_l3:
         acl:
           ipns-egress--{{ $ext.IPv4Namespace }}:
             inbound: {}
         base-interface: br_l3vni
+        ipv6:
+          state: disabled
         type: svi
         vlan: {{ $ext.IRBVLAN }}
       {{- end }}
@@ -1256,7 +1266,7 @@
       config:
         auto-save:
           state: enabled
-        {{- if or (and $.RoCE $.IsSpectrum4) $.Subnets }}
+        {{- if or (and $.RoCE $.IsSpectrum4) $.Subnets $.VPCs $.Externals }}
         snippet:
           {{- if and $.RoCE $.IsSpectrum4 }}
           adaptive_routing_conf-snippet:
@@ -1277,8 +1287,21 @@
               ar.ecs = 512
               ar.ibm = ingress
           {{- end }}
-          {{- if $.Subnets }}
+          {{- if or $.Subnets $.VPCs $.Externals }}
           ifupdown2_eni:
+            {{- /* the bridges and VXLAN devices NVUE creates have no IPv6 setting */}}
+            {{- if $.Subnets }}
+            br_default: |
+              disable-ipv6 yes
+            vxlan48: |
+              disable-ipv6 yes
+            {{- end }}
+            {{- if or $.VPCs $.Externals }}
+            br_l3vni: |
+              disable-ipv6 yes
+            vxlan99: |
+              disable-ipv6 yes
+            {{- end }}
             {{- /* the DHCP relay's link selection is the SVI's first IP and NVUE sorts the addresses, but snippet lines
             come first */}}
             {{- range $subnet := $.Subnets }}

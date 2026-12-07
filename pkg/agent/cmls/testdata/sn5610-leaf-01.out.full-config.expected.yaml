@@ -1268,11 +1268,31 @@
         type: svi
         vlan: 1003
         vrf: vpc-vpc-03
+      vlan3002_l3:
+        base-interface: br_l3vni
+        ipv6:
+          state: disabled
+        type: svi
+        vlan: 3002
+      vlan3003_l3:
+        base-interface: br_l3vni
+        ipv6:
+          state: disabled
+        type: svi
+        vlan: 3003
+      vlan3004_l3:
+        base-interface: br_l3vni
+        ipv6:
+          state: disabled
+        type: svi
+        vlan: 3004
       vlan3000_l3:
         acl:
           ipns-egress--default:
             inbound: {}
         base-interface: br_l3vni
+        ipv6:
+          state: disabled
         type: svi
         vlan: 3000
     bridge:
@@ -1956,6 +1976,14 @@
               ar.ecs = 512
               ar.ibm = ingress
           ifupdown2_eni:
+            br_default: |
+              disable-ipv6 yes
+            vxlan48: |
+              disable-ipv6 yes
+            br_l3vni: |
+              disable-ipv6 yes
+            vxlan99: |
+              disable-ipv6 yes
             vlan1001: |
               address 172.30.99.233/32
             vlan1002: |
