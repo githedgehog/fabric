@@ -72,6 +72,7 @@ type Spec struct {
 	LSTGroups            map[string]*SpecLSTGroup          `json:"lstGroups,omitempty"`
 	LSTInterfaces        map[string]*SpecLSTInterface      `json:"lstInterfaces,omitempty"`
 	ECMPRoCEQPN          *bool                             `json:"ecmpRoCEQPN,omitempty"`
+	L2NexthopGroup       *bool                             `json:"l2NexthopGroup,omitempty"`
 	BFDProfiles          map[string]*SpecBFDProfile        `json:"bfdProfiles,omitempty"`
 	ErrDisableGlobal     *SpecErrDisableGlobal             `json:"errDisableGlobal,omitempty"`
 	ErrDisableInterfaces map[string]*SpecErrDisable        `json:"errDisableInterfaces,omitempty"`

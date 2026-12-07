@@ -233,6 +233,7 @@ const (
 	ActionWeightAsPathListDelete
 
 	ActionWeightECMPRoCE
+	ActionWeightL2NexthopGroup
 
 	ActionWeightMax // keep it last
 )
