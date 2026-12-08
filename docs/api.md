@@ -3814,6 +3814,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `maxPathsEBGP` _integer_ | MaxPathsIBGP defines the maximum number of IBGP paths to be configured |  |  |
+| `l2NexthopGroup` _boolean_ | L2NexthopGroup sets the L2_NEXTHOP_GROUP switch resource on Broadcom SONiC, needed on some ASICs (e.g. TD4)<br />to fail over traffic to multihomed (ESLAG) servers, at the cost of half the MAC and ARP scale.<br />Left unset, the agent doesn't change it. |  |  |
 
 
 #### SwitchProfileFeatures

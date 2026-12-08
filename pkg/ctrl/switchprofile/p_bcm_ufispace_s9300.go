@@ -26,7 +26,9 @@ var UfiSpaceS9300 = wiringapi.SwitchProfile{
 		Notes:    "To prevent overheating only 8 ZR transceivers in ports 0,4,8,12,16,20,24,28 and/or only 6 OpenZr+ transceivers in ports 8,12,16,20,24,28. SFP ports are left-most ports, left of ports labeled MGMT.",
 		NOSType:  meta.NOSTypeSONiCBCMBase,
 		Platform: "x86_64-ufispace_s9300_32d-r0",
-		Config:   wiringapi.SwitchProfileConfig{},
+		Config: wiringapi.SwitchProfileConfig{
+			L2NexthopGroup: new(true),
+		},
 		Ports: map[string]wiringapi.SwitchProfilePort{
 			"M1":    {NOSName: "Management0", Management: true, OniePortName: "eth0"},
 			"E1/1":  {NOSName: "1/1", BaseNOSName: "Ethernet0", Label: "0", Profile: "QSFP56DD-400G", Pipeline: "1"},

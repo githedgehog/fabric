@@ -125,10 +125,8 @@ func (p *BroadcomProcessor) PlanDesiredState(_ context.Context, agent *agentapi.
 		PortLocators:         map[string]*dozer.SpecPortLocator{},
 	}
 
-	// TD4 needs it to install remote multihomed EVPN MACs in the ASIC even without a local ESI, at the cost of half
-	// the MAC and ARP scale (#1886)
-	if agent.Spec.SwitchProfile != nil && agent.Spec.SwitchProfile.SwitchSilicon == switchprofile.SiliconBroadcomTD4_X11 {
-		spec.L2NexthopGroup = new(true)
+	if agent.Spec.SwitchProfile != nil {
+		spec.L2NexthopGroup = agent.Spec.SwitchProfile.Config.L2NexthopGroup
 	}
 
 	for name, speed := range agent.Spec.Switch.PortGroupSpeeds {
