@@ -20,7 +20,6 @@ import (
 	"github.com/pkg/errors"
 	agentapi "go.githedgehog.com/fabric/api/agent/v1beta1"
 	"go.githedgehog.com/fabric/pkg/agent/dozer"
-	"go.githedgehog.com/fabric/pkg/ctrl/switchprofile"
 )
 
 var specEnforcer = &DefaultValueEnforcer[string, *dozer.Spec]{
@@ -273,7 +272,7 @@ func loadActualSpec(ctx context.Context, agent *agentapi.Agent, client GNMICClie
 		return errors.Wrapf(err, "failed to load ecmp roce")
 	}
 
-	if agent.Spec.SwitchProfile != nil && agent.Spec.SwitchProfile.SwitchSilicon == switchprofile.SiliconBroadcomTD4_X11 {
+	if agent.Spec.SwitchProfile != nil && agent.Spec.SwitchProfile.Config.L2NexthopGroup != nil {
 		if err := loadActualL2NexthopGroup(ctx, client, spec); err != nil {
 			return errors.Wrapf(err, "failed to load l2 nexthop group")
 		}

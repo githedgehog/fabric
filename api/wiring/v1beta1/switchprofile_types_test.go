@@ -982,6 +982,11 @@ func TestSwitchProfileValidateCumulus(t *testing.T) {
 			},
 			err: true, // E1/3 would disable bonus E1/4
 		},
+		{
+			name: "l2-nexthop-group",
+			f:    func(sp *wiringapi.SwitchProfileSpec) { sp.Config.L2NexthopGroup = new(true) },
+			err:  true,
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			sp := cumulusTestProfile()

@@ -27,7 +27,9 @@ var EdgecoreDCS240 = wiringapi.SwitchProfile{
 		Notes:    "Upper 16 ports supply maximum of 24W, lower 16 ports supply maximum of 14W.",
 		NOSType:  meta.NOSTypeSONiCBCMBase,
 		Platform: "x86_64-accton_as9726_32d-r0",
-		Config:   wiringapi.SwitchProfileConfig{},
+		Config: wiringapi.SwitchProfileConfig{
+			L2NexthopGroup: new(true),
+		},
 		Ports: map[string]wiringapi.SwitchProfilePort{
 			"M1":    {NOSName: "Management0", Management: true, OniePortName: "eth0"},
 			"E1/1":  {NOSName: "1/1", BaseNOSName: "Ethernet0", Label: "1", Profile: "QSFP56DD-400G", Pipeline: "1"},

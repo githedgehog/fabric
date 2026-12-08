@@ -79,6 +79,10 @@ type SwitchProfileFeatures struct {
 type SwitchProfileConfig struct {
 	// MaxPathsIBGP defines the maximum number of IBGP paths to be configured
 	MaxPathsEBGP uint32 `json:"maxPathsEBGP,omitempty"`
+	// L2NexthopGroup sets the L2_NEXTHOP_GROUP switch resource on Broadcom SONiC, needed on some ASICs (e.g. TD4)
+	// to fail over traffic to multihomed (ESLAG) servers, at the cost of half the MAC and ARP scale.
+	// Left unset, the agent doesn't change it.
+	L2NexthopGroup *bool `json:"l2NexthopGroup,omitempty"`
 }
 
 // Defines a switch port configuration
@@ -284,6 +288,10 @@ func (sp *SwitchProfile) Validate(_ context.Context, _ kclient.Reader, _ *meta.F
 
 	if sp.Spec.Platform == "" {
 		return nil, errors.Errorf("platform is required")
+	}
+
+	if sp.Spec.Config.L2NexthopGroup != nil && !slices.Contains(meta.NOSTypesSONiCBCM, sp.Spec.NOSType) {
+		return nil, fmt.Errorf("config.l2NexthopGroup is only supported on Broadcom SONiC") //nolint:err113
 	}
 
 	profiles := map[string]bool{}
