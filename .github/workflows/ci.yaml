@@ -258,6 +258,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           make_latest: true # TODO do it for master only
+          overwrite_files: false
           files: |
             bin/hhfctl-*.tar.gz
 
