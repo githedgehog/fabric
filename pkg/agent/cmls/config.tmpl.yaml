@@ -276,7 +276,7 @@
         ipv6:
           state: disabled
         link:
-          mac-address: 00:00:00:11:11:11
+          mac-address: {{ $.AnycastMAC }}
         type: svi
         vlan: {{ $subnet.VLAN }}
         vrf: {{ $subnet.VRF }}
@@ -1256,7 +1256,7 @@
       config:
         auto-save:
           state: enabled
-        {{- if or (and $.RoCE $.IsSpectrum4) $.Subnets }}
+        {{- if or (and $.RoCE $.IsSpectrum4) $.IsLeaf }}
         snippet:
           {{- if and $.RoCE $.IsSpectrum4 }}
           adaptive_routing_conf-snippet:
@@ -1276,6 +1276,16 @@
               ar.p.ef = FALSE
               ar.ecs = 512
               ar.ibm = ingress
+          {{- end }}
+          {{- if $.IsLeaf }}
+          {{- /* every leaf owns the anycast gateway MAC, but zebra advertises it as an EVPN-MH SVI MAC; a peer's route
+          for it installed before our SVI is up is never removed (#1896). NVUE route-maps can't match a MAC; rule 5
+          comes before the community permits. The seq is as FRR shows it, else frr-reload deletes and re-adds the
+          list on every apply and routes slip through */}}
+          frr.conf: |
+            mac access-list anycast-gw-mac seq 5 permit {{ $.AnycastMAC }}
+            route-map l2vpn-neighbors deny 5
+             match mac address anycast-gw-mac
           {{- end }}
           {{- if $.Subnets }}
           ifupdown2_eni:

@@ -79,6 +79,7 @@ type ConfigIn struct {
 	ESLAG            bool
 	Subinterfaces    []*SubinterfaceConfig
 	Subnets          []*SubnetConfig
+	AnycastMAC       string
 	SubnetACLs       []*SubnetConfig
 	Restricted       []*SubnetConfig
 	ACLs             []*ACL
@@ -813,7 +814,8 @@ func buildConfig(agent *agentapi.Agent) (*bytes.Buffer, error) {
 			gwPrios = append(gwPrios, GatewayPrio{
 				Name:      fmt.Sprintf("gw-prio-%d", prio),
 				Community: prios[prio],
-				RuleID:    idx + 1,
+				// rule 5 of l2vpn-neighbors drops the anycast gateway MAC first
+				RuleID:    idx + 10,
 				LocalPref: 200 + len(prios) - idx,
 			})
 		}
@@ -1688,6 +1690,7 @@ func buildConfig(agent *agentapi.Agent) (*bytes.Buffer, error) {
 		ESLAG:            eslag,
 		Subinterfaces:    subifs,
 		Subnets:          subnets,
+		AnycastMAC:       "00:00:00:11:11:11",
 		SubnetACLs:       slices.DeleteFunc(slices.Clone(aclSubnets), func(subnet *SubnetConfig) bool { return len(subnet.Deny) == 0 && !subnet.DenySelf }),
 		Restricted:       slices.DeleteFunc(slices.Clone(aclSubnets), func(subnet *SubnetConfig) bool { return subnet.RestrictedACL == "" }),
 		ACLs:             acls,

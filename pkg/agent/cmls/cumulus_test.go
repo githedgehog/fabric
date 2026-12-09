@@ -1337,6 +1337,40 @@ func TestBuildConfigSpineSkipsBrokenStaticExternal(t *testing.T) {
 	require.ElementsMatch(t, []string{"10.199.0.0/16", "172.31.1.0/24"}, subnets)
 }
 
+func TestBuildConfigLeafWithoutVPCsFiltersAnycastMAC(t *testing.T) {
+	agData, err := os.ReadFile(filepath.Join(testdataDir, "vx-leaf-01.in.agent.yaml"))
+	require.NoError(t, err, "reading agent file")
+	ag := &agentapi.Agent{}
+	require.NoError(t, kyaml.Unmarshal(agData, ag), "unmarshalling agent data")
+	ag.Spec.SwitchProfile = switchprofile.CumulusVX.Spec.DeepCopy()
+	ag.Spec.VPCs = nil
+	ag.Spec.VPCAttachments = nil
+	ag.Spec.VPCPeerings = nil
+	ag.Spec.ExternalPeerings = nil
+	delete(ag.Spec.Connections, "leaf-01--static-external--vpc-03")
+
+	cfg, err := buildConfig(ag)
+	require.NoError(t, err, "building full config")
+
+	var parsed []struct {
+		Set struct {
+			System struct {
+				Config struct {
+					Snippet map[string]any `json:"snippet"`
+				} `json:"config"`
+			} `json:"system"`
+		} `json:"set"`
+	}
+	require.NoError(t, kyaml.Unmarshal(cfg.Bytes(), &parsed), "parsing full config")
+	require.Len(t, parsed, 1)
+	snippet := parsed[0].Set.System.Config.Snippet
+	require.NotContains(t, snippet, "ifupdown2_eni", "the leaf should have no SVIs")
+	require.Equal(t,
+		"mac access-list anycast-gw-mac seq 5 permit 00:00:00:11:11:11\nroute-map l2vpn-neighbors deny 5\n match mac address anycast-gw-mac\n",
+		snippet["frr.conf"],
+	)
+}
+
 // requireNoNulls fails on a null anywhere in a generated config, as NVUE rejects a set with a null value, which is what
 // a template key with nothing rendered under it becomes
 func requireNoNulls(t *testing.T, v any, path string) {

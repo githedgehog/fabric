@@ -1502,70 +1502,70 @@
         route-map:
           l2vpn-neighbors:
             rule:
-              '1':
+              '10':
                 action:
                   permit: {}
                 match:
                   community-list: gw-prio-0
                 set:
                   local-preference: 210
-              '2':
+              '11':
                 action:
                   permit: {}
                 match:
                   community-list: gw-prio-1
                 set:
                   local-preference: 209
-              '3':
+              '12':
                 action:
                   permit: {}
                 match:
                   community-list: gw-prio-2
                 set:
                   local-preference: 208
-              '4':
+              '13':
                 action:
                   permit: {}
                 match:
                   community-list: gw-prio-3
                 set:
                   local-preference: 207
-              '5':
+              '14':
                 action:
                   permit: {}
                 match:
                   community-list: gw-prio-4
                 set:
                   local-preference: 206
-              '6':
+              '15':
                 action:
                   permit: {}
                 match:
                   community-list: gw-prio-5
                 set:
                   local-preference: 205
-              '7':
+              '16':
                 action:
                   permit: {}
                 match:
                   community-list: gw-prio-6
                 set:
                   local-preference: 204
-              '8':
+              '17':
                 action:
                   permit: {}
                 match:
                   community-list: gw-prio-7
                 set:
                   local-preference: 203
-              '9':
+              '18':
                 action:
                   permit: {}
                 match:
                   community-list: gw-prio-8
                 set:
                   local-preference: 202
-              '10':
+              '19':
                 action:
                   permit: {}
                 match:
@@ -1955,6 +1955,10 @@
               ar.p.ef = FALSE
               ar.ecs = 512
               ar.ibm = ingress
+          frr.conf: |
+            mac access-list anycast-gw-mac seq 5 permit 00:00:00:11:11:11
+            route-map l2vpn-neighbors deny 5
+             match mac address anycast-gw-mac
           ifupdown2_eni:
             vlan1001: |
               address 172.30.99.233/32
