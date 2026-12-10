@@ -82,6 +82,39 @@ func TestPreCacheBackground(t *testing.T) {
 	require.NoError(t, svc.preCacheBackground(t.Context()))
 }
 
+func TestHandleONIEUpdate(t *testing.T) {
+	const onieRepo = "127.0.0.1:1/fabric/onie"
+	svc := &service{
+		cfg: &boot.ServerConfig{
+			ONIERepos:            map[string]string{"x86_64-test-r0": onieRepo},
+			ONIEPlatformVersions: map[string]string{"x86_64-test-r0": "v1"},
+		},
+		cacheDir: t.TempDir(),
+	}
+	cacheTestFile(t, svc, onieRepo, "v1")
+
+	update := func(machine string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, ni.OnieURLSuffix, nil)
+		req.Header.Set("Onie-Arch", "x86_64")
+		req.Header.Set("Onie-Operation", "onie-update")
+		req.Header.Set("Onie-Machine", machine)
+		req.Header.Set("Onie-Machine-Rev", "0")
+		rec := httptest.NewRecorder()
+
+		svc.handleONIE(rec, req)
+
+		return rec
+	}
+
+	rec := update("test")
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, "data", rec.Body.String())
+
+	rec = update("unknown")
+	require.Equal(t, http.StatusNotFound, rec.Code)
+	require.Empty(t, rec.Body.String())
+}
+
 // newPreCacheRetryService has the NOS failing to download from the unreachable repo and the ONIE updater cached already,
 // waiting gets a signal once pre-caching waits to retry and sending to retry ends the wait
 func newPreCacheRetryService(t *testing.T) (*service, string, chan time.Time, chan struct{}) {
