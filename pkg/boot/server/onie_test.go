@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -115,13 +116,11 @@ func TestHandleONIEUpdate(t *testing.T) {
 	require.Empty(t, rec.Body.String())
 }
 
-// newPreCacheRetryService has the NOS failing to download from the unreachable repo and the ONIE updater cached already,
-// waiting gets a signal once pre-caching waits to retry and sending to retry ends the wait
-func newPreCacheRetryService(t *testing.T) (*service, string, chan time.Time, chan struct{}) {
+// newPreCacheRetryService has the NOS failing to download from the unreachable repo and the ONIE updater cached already
+func newPreCacheRetryService(t *testing.T) (*service, string) {
 	t.Helper()
 
 	const nosRepo, onieRepo = "127.0.0.1:1/fabric/cumulus", "127.0.0.1:1/fabric/onie"
-	retry, waiting := make(chan time.Time), make(chan struct{}, 1)
 	svc := &service{
 		cfg: &boot.ServerConfig{
 			NOSRepos:             map[meta.NOSType]string{meta.NOSTypeCumulusMlx: nosRepo},  //nolint:exhaustive
@@ -132,16 +131,11 @@ func newPreCacheRetryService(t *testing.T) (*service, string, chan time.Time, ch
 		cacheDir:     t.TempDir(),
 		orasClient:   &auth.Client{},
 		downloadLock: &sync.Mutex{},
-		preCacheRetryAfter: func(time.Duration) <-chan time.Time {
-			waiting <- struct{}{}
-
-			return retry
-		},
 	}
 
 	cacheTestFile(t, svc, onieRepo, "v1")
 
-	return svc, nosRepo, retry, waiting
+	return svc, nosRepo
 }
 
 func cacheTestFile(t *testing.T, svc *service, repo, version string) {
@@ -153,30 +147,34 @@ func cacheTestFile(t *testing.T, svc *service, repo, version string) {
 }
 
 func TestPreCacheBackgroundRetry(t *testing.T) {
-	svc, nosRepo, retry, waiting := newPreCacheRetryService(t)
+	synctest.Test(t, func(t *testing.T) {
+		svc, nosRepo := newPreCacheRetryService(t)
 
-	done := make(chan error, 1)
-	go func() { done <- svc.preCacheBackground(t.Context()) }()
+		done := make(chan error, 1)
+		go func() { done <- svc.preCacheBackground(t.Context()) }()
 
-	// the NOS failed but didn't stop the pre-caching, e.g. it's uploaded later
-	<-waiting
-	cacheTestFile(t, svc, nosRepo, "5.18.0")
-	retry <- time.Now()
+		// the NOS failed but didn't stop the pre-caching, e.g. it's uploaded before the retry
+		synctest.Wait()
+		cacheTestFile(t, svc, nosRepo, "5.18.0")
+		time.Sleep(preCacheRetryDelay)
 
-	require.NoError(t, <-done)
+		require.NoError(t, <-done)
+	})
 }
 
 func TestPreCacheBackgroundCancel(t *testing.T) {
-	svc, _, _, waiting := newPreCacheRetryService(t)
+	synctest.Test(t, func(t *testing.T) {
+		svc, _ := newPreCacheRetryService(t)
 
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() { done <- svc.preCacheBackground(ctx) }()
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() { done <- svc.preCacheBackground(ctx) }()
 
-	<-waiting
-	cancel()
+		synctest.Wait()
+		cancel()
 
-	require.ErrorIs(t, <-done, context.Canceled)
+		require.ErrorIs(t, <-done, context.Canceled)
+	})
 }
 
 func TestHandleONIEInstallCumulus(t *testing.T) {

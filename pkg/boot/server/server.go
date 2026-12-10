@@ -60,8 +60,6 @@ type service struct {
 	downloadLock *sync.Mutex
 	sf           *singleflight.Group
 	bootAttempts chan func() // boot attempts to record, see recordBootAttempt
-
-	preCacheRetryAfter func(time.Duration) <-chan time.Time // time.After, replaced in tests
 }
 
 func Run(ctx context.Context) error {
@@ -132,8 +130,6 @@ func Run(ctx context.Context) error {
 		downloadLock: &sync.Mutex{},
 		sf:           &singleflight.Group{},
 		bootAttempts: make(chan func(), bootAttemptQueue),
-
-		preCacheRetryAfter: time.After,
 	}
 
 	for range bootAttemptWriters {

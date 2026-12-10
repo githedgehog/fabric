@@ -111,7 +111,7 @@ func (svc *service) preCacheBackground(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("context done: %w", ctx.Err())
-		case <-svc.preCacheRetryAfter(preCacheRetryDelay):
+		case <-time.After(preCacheRetryDelay):
 		}
 	}
 
