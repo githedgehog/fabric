@@ -44,7 +44,9 @@ var (
 
 const (
 	preCacheRetryDelay = 5 * time.Minute
-	nosRetryAfter      = "60"
+	// NOS images are 1+ GB, still plenty for the local registry
+	preCacheAttemptTimeout = 10 * time.Minute
+	nosRetryAfter          = "60"
 )
 
 type preCacheItem struct {
@@ -81,7 +83,7 @@ func (svc *service) preCacheBackground(ctx context.Context) error {
 	for {
 		failed := []preCacheItem{}
 		for _, item := range pending {
-			if _, err := svc.getCachedOrDownload(ctx, item.repo, item.version, true); err != nil {
+			if err := svc.preCacheAttempt(ctx, item); err != nil {
 				if ctx.Err() != nil {
 					return fmt.Errorf("context done: %w", ctx.Err())
 				}
@@ -108,6 +110,19 @@ func (svc *service) preCacheBackground(ctx context.Context) error {
 	}
 
 	l.Info("Pre-caching done")
+
+	return nil
+}
+
+// preCacheAttempt bounds a single download, so a stalled one is retried later instead of blocking the rest while
+// holding the download lock
+func (svc *service) preCacheAttempt(ctx context.Context, item preCacheItem) error {
+	ctx, cancel := context.WithTimeout(ctx, preCacheAttemptTimeout)
+	defer cancel()
+
+	if _, err := svc.getCachedOrDownload(ctx, item.repo, item.version, true); err != nil {
+		return err
+	}
 
 	return nil
 }
