@@ -50,12 +50,14 @@ type unitTemplateConf struct {
 	Listen  string
 	Storage string
 	Config  string
+	// ip vrf exec needs root, so alloy starts as root and drops to the user with setpriv
+	VRF string
 }
 
 //go:embed alloy.service.tmpl
 var unitTemplate string
 
-func EnsureInstalled(ctx context.Context, agent *agentapi.Agent, baseDir string) error {
+func EnsureInstalled(ctx context.Context, agent *agentapi.Agent, baseDir, vrf string) error {
 	if agent.Spec.Version.AlloyRepo == "" || agent.Spec.Version.AlloyVersion == "" {
 		return nil
 	}
@@ -163,6 +165,7 @@ func EnsureInstalled(ctx context.Context, agent *agentapi.Agent, baseDir string)
 		Listen:  fmt.Sprintf("%s:%d", ip.String(), listenPort),
 		Storage: storagePath,
 		Config:  configPath,
+		VRF:     vrf,
 	})
 	if err != nil {
 		return errors.Wrapf(err, "error executing unit template")
