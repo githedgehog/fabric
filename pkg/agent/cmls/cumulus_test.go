@@ -1337,6 +1337,38 @@ func TestBuildConfigSpineSkipsBrokenStaticExternal(t *testing.T) {
 	require.ElementsMatch(t, []string{"10.199.0.0/16", "172.31.1.0/24"}, subnets)
 }
 
+// a border leaf with only externals and peered VPCs still has br_l3vni and vxlan99, but no br_default or vxlan48
+func TestBuildConfigIPv6SnippetWithoutSubnets(t *testing.T) {
+	agData, err := os.ReadFile(filepath.Join(testdataDir, "vx-leaf-01.in.agent.yaml"))
+	require.NoError(t, err, "reading agent file")
+	ag := &agentapi.Agent{}
+	require.NoError(t, kyaml.Unmarshal(agData, ag), "unmarshalling agent data")
+	ag.Spec.SwitchProfile = switchprofile.CumulusVX.Spec.DeepCopy()
+	ag.Spec.VPCAttachments = nil
+
+	cfg, err := buildConfig(ag)
+	require.NoError(t, err, "building full config")
+
+	var parsed []struct {
+		Set struct {
+			System struct {
+				Config struct {
+					Snippet struct {
+						IfUpDown2ENI map[string]string `json:"ifupdown2_eni"`
+					} `json:"snippet"`
+				} `json:"config"`
+			} `json:"system"`
+		} `json:"set"`
+	}
+	require.NoError(t, kyaml.Unmarshal(cfg.Bytes(), &parsed), "parsing full config")
+	require.Len(t, parsed, 1)
+	require.ElementsMatch(t, []string{"br_l3vni", "vxlan99"}, slices.Collect(maps.Keys(parsed[0].Set.System.Config.Snippet.IfUpDown2ENI)))
+
+	var generic any
+	require.NoError(t, kyaml.Unmarshal(cfg.Bytes(), &generic), "parsing full config")
+	requireNoNulls(t, generic, "")
+}
+
 // requireNoNulls fails on a null anywhere in a generated config, as NVUE rejects a set with a null value, which is what
 // a template key with nothing rendered under it becomes
 func requireNoNulls(t *testing.T, v any, path string) {
