@@ -104,6 +104,7 @@ spec:
                     enum:
                     - served
                     - agent-not-cached
+                    - nos-unavailable
                     - error
                     type: string
                   time:
