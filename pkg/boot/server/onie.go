@@ -202,6 +202,8 @@ func (svc *service) handleONIE(w http.ResponseWriter, r *http.Request) {
 		if svc.cfg.ONIERepos[platform] == "" || svc.cfg.ONIEPlatformVersions[platform] == "" {
 			l.Info("ONIE not found")
 			w.WriteHeader(http.StatusNotFound)
+
+			return
 		}
 
 		l.Info("ONIE update")
@@ -211,8 +213,6 @@ func (svc *service) handleONIE(w http.ResponseWriter, r *http.Request) {
 
 			return
 		}
-
-		w.WriteHeader(http.StatusNotImplemented)
 	default:
 		w.WriteHeader(http.StatusBadRequest)
 
