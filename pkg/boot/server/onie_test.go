@@ -4,11 +4,14 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/stretchr/testify/require"
@@ -21,6 +24,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	kmetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"oras.land/oras-go/v2/registry/remote/auth"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
@@ -73,12 +77,73 @@ func TestPreCacheBackground(t *testing.T) {
 	delete(svc.cfg.NOSVersions, meta.NOSTypeCumulusVX)
 
 	// everything is cached already, so nothing is downloaded from the unreachable repos
-	for repo, version := range map[string]string{nosRepo: "5.18.0", onieRepo: "v1"} {
-		cached := filepath.Join(svc.cacheDir, getCacheName(repo, version))
-		require.NoError(t, os.MkdirAll(cached, 0o755))
-		require.NoError(t, os.WriteFile(filepath.Join(cached, "file"), []byte("data"), 0o600))
-	}
+	cacheTestFile(t, svc, nosRepo, "5.18.0")
+	cacheTestFile(t, svc, onieRepo, "v1")
 	require.NoError(t, svc.preCacheBackground(t.Context()))
+}
+
+// newPreCacheRetryService has the NOS failing to download from the unreachable repo and the ONIE updater cached already,
+// waiting gets a signal once pre-caching waits to retry and sending to retry ends the wait
+func newPreCacheRetryService(t *testing.T) (*service, string, chan time.Time, chan struct{}) {
+	t.Helper()
+
+	const nosRepo, onieRepo = "127.0.0.1:1/fabric/cumulus", "127.0.0.1:1/fabric/onie"
+	retry, waiting := make(chan time.Time), make(chan struct{}, 1)
+	svc := &service{
+		cfg: &boot.ServerConfig{
+			NOSRepos:             map[meta.NOSType]string{meta.NOSTypeCumulusMlx: nosRepo},  //nolint:exhaustive
+			NOSVersions:          map[meta.NOSType]string{meta.NOSTypeCumulusMlx: "5.18.0"}, //nolint:exhaustive
+			ONIERepos:            map[string]string{"x86_64-test-r0": onieRepo},
+			ONIEPlatformVersions: map[string]string{"x86_64-test-r0": "v1"},
+		},
+		cacheDir:     t.TempDir(),
+		orasClient:   &auth.Client{},
+		downloadLock: &sync.Mutex{},
+		preCacheRetryAfter: func(time.Duration) <-chan time.Time {
+			waiting <- struct{}{}
+
+			return retry
+		},
+	}
+
+	cacheTestFile(t, svc, onieRepo, "v1")
+
+	return svc, nosRepo, retry, waiting
+}
+
+func cacheTestFile(t *testing.T, svc *service, repo, version string) {
+	t.Helper()
+
+	cached := filepath.Join(svc.cacheDir, getCacheName(repo, version))
+	require.NoError(t, os.MkdirAll(cached, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(cached, "file"), []byte("data"), 0o600))
+}
+
+func TestPreCacheBackgroundRetry(t *testing.T) {
+	svc, nosRepo, retry, waiting := newPreCacheRetryService(t)
+
+	done := make(chan error, 1)
+	go func() { done <- svc.preCacheBackground(t.Context()) }()
+
+	// the NOS failed but didn't stop the pre-caching, e.g. it's uploaded later
+	<-waiting
+	cacheTestFile(t, svc, nosRepo, "5.18.0")
+	retry <- time.Now()
+
+	require.NoError(t, <-done)
+}
+
+func TestPreCacheBackgroundCancel(t *testing.T) {
+	svc, _, _, waiting := newPreCacheRetryService(t)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- svc.preCacheBackground(ctx) }()
+
+	<-waiting
+	cancel()
+
+	require.ErrorIs(t, <-done, context.Canceled)
 }
 
 func TestHandleONIEInstallCumulus(t *testing.T) {
