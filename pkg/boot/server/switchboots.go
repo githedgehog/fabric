@@ -250,7 +250,7 @@ func (svc *service) preCacheAgentFor(ctx context.Context, obj any) {
 func (svc *service) preCacheAgent(ctx context.Context, version string) error {
 	var err error
 	for attempt := 1; attempt <= agentPreCacheAttempts; attempt++ {
-		if err = svc.preCacheAgentAttempt(ctx, version); err == nil {
+		if err = svc.preCacheAttempt(ctx, svc.cfg.AgentRef, version, agentPreCacheAttemptTimeout); err == nil {
 			return nil
 		}
 		if ctx.Err() != nil {
@@ -269,15 +269,4 @@ func (svc *service) preCacheAgent(ctx context.Context, version string) error {
 	}
 
 	return fmt.Errorf("pre-caching agent %s %s: %w", svc.cfg.AgentRef, version, err)
-}
-
-func (svc *service) preCacheAgentAttempt(ctx context.Context, version string) error {
-	ctx, cancel := context.WithTimeout(ctx, agentPreCacheAttemptTimeout)
-	defer cancel()
-
-	if _, err := svc.getCachedOrDownload(ctx, svc.cfg.AgentRef, version, true); err != nil {
-		return err
-	}
-
-	return nil
 }

@@ -25,6 +25,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"oras.land/oras-go/v2"
 	"oras.land/oras-go/v2/content/file"
@@ -94,6 +95,19 @@ func (svc *service) getCachedOrDownload(ctx context.Context, repo, version strin
 	}
 
 	return filepath.Join(cachePath, entries[0].Name()), nil
+}
+
+// preCacheAttempt bounds a single download, so a stalled one is retried later instead of blocking the rest while
+// holding the download lock
+func (svc *service) preCacheAttempt(ctx context.Context, repo, version string, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	if _, err := svc.getCachedOrDownload(ctx, repo, version, true); err != nil {
+		return err
+	}
+
+	return nil
 }
 
 func (svc *service) downloadFiles(ctx context.Context, cacheDir, cacheName, ref, tag string) error {
