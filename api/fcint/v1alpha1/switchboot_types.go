@@ -34,7 +34,7 @@ const (
 	SwitchBootAttemptTypeCumulusZTP SwitchBootAttemptType = "cumulus-ztp"
 )
 
-// +kubebuilder:validation:Enum=served;agent-not-cached;error
+// +kubebuilder:validation:Enum=served;agent-not-cached;nos-unavailable;error
 // SwitchBootAttemptResult is what the switch got for its boot attempt
 type SwitchBootAttemptResult string
 
@@ -45,6 +45,9 @@ const (
 	// SwitchBootAttemptResultAgentNotCached means the switch was asked to retry later as the agent version isn't
 	// pre-cached yet
 	SwitchBootAttemptResultAgentNotCached SwitchBootAttemptResult = "agent-not-cached"
+	// SwitchBootAttemptResultNOSUnavailable means the switch was asked to retry later as the NOS version isn't available
+	// yet, e.g. a user-provided NOS image that isn't uploaded yet
+	SwitchBootAttemptResultNOSUnavailable SwitchBootAttemptResult = "nos-unavailable"
 	// SwitchBootAttemptResultError means serving failed, the boot server logs have the details
 	SwitchBootAttemptResultError SwitchBootAttemptResult = "error"
 )

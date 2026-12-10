@@ -55,6 +55,32 @@ func TestHandleONIEInstallError(t *testing.T) {
 	requireLastBootAttempt(t, kube, fcintapi.SwitchBootAttemptTypeONIE, fcintapi.SwitchBootAttemptResultError)
 }
 
+func TestPreCacheBackground(t *testing.T) {
+	const nosRepo, onieRepo = "127.0.0.1:1/fabric/cumulus", "127.0.0.1:1/fabric/onie"
+	svc := &service{
+		cfg: &boot.ServerConfig{
+			NOSRepos:             map[meta.NOSType]string{meta.NOSTypeCumulusMlx: nosRepo},  //nolint:exhaustive
+			NOSVersions:          map[meta.NOSType]string{meta.NOSTypeCumulusMlx: "5.18.0"}, //nolint:exhaustive
+			ONIERepos:            map[string]string{"x86_64-test-r0": onieRepo},
+			ONIEPlatformVersions: map[string]string{"x86_64-test-r0": "v1"},
+		},
+		cacheDir: t.TempDir(),
+	}
+
+	// a listed version without a repo is a config error
+	svc.cfg.NOSVersions[meta.NOSTypeCumulusVX] = "5.16.5"
+	require.ErrorContains(t, svc.preCacheBackground(t.Context()), "NOS repo not found")
+	delete(svc.cfg.NOSVersions, meta.NOSTypeCumulusVX)
+
+	// everything is cached already, so nothing is downloaded from the unreachable repos
+	for repo, version := range map[string]string{nosRepo: "5.18.0", onieRepo: "v1"} {
+		cached := filepath.Join(svc.cacheDir, getCacheName(repo, version))
+		require.NoError(t, os.MkdirAll(cached, 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(cached, "file"), []byte("data"), 0o600))
+	}
+	require.NoError(t, svc.preCacheBackground(t.Context()))
+}
+
 func TestHandleONIEInstallCumulus(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
@@ -88,19 +114,31 @@ func TestHandleONIEInstallCumulus(t *testing.T) {
 		cacheDir:     t.TempDir(),
 		bootAttempts: make(chan func(), bootAttemptQueue),
 	}
+	install := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, ni.OnieURLSuffix, nil)
+		req.Header.Set("Onie-Arch", "x86_64")
+		req.Header.Set("Onie-Operation", "os-install")
+		req.Header.Set("Onie-Serial-Number", "SN-0001")
+		rec := httptest.NewRecorder()
+
+		middleware.ClientIPFromRemoteAddr(http.HandlerFunc(svc.handleONIE)).ServeHTTP(rec, req)
+		processBootAttempts(svc)
+
+		return rec
+	}
+
+	// e.g. a user-provided NOS that isn't uploaded yet
+	rec := install()
+	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	require.Equal(t, nosRetryAfter, rec.Header().Get("Retry-After"))
+	require.Empty(t, rec.Body.String())
+	requireLastBootAttempt(t, kube, fcintapi.SwitchBootAttemptTypeONIE, fcintapi.SwitchBootAttemptResultNOSUnavailable)
+
 	cached := filepath.Join(svc.cacheDir, getCacheName(nosRepo, "5.18.0"))
 	require.NoError(t, os.MkdirAll(cached, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(cached, "cumulus-linux.bin"), []byte("signed installer"), 0o600))
 
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, ni.OnieURLSuffix, nil)
-	req.Header.Set("Onie-Arch", "x86_64")
-	req.Header.Set("Onie-Operation", "os-install")
-	req.Header.Set("Onie-Serial-Number", "SN-0001")
-	rec := httptest.NewRecorder()
-
-	middleware.ClientIPFromRemoteAddr(http.HandlerFunc(svc.handleONIE)).ServeHTTP(rec, req)
-	processBootAttempts(svc)
-
+	rec = install()
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, "signed installer", rec.Body.String())
 	requireLastBootAttempt(t, kube, fcintapi.SwitchBootAttemptTypeONIE, fcintapi.SwitchBootAttemptResultServed)

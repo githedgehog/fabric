@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
 	agentapi "go.githedgehog.com/fabric/api/agent/v1beta1"
@@ -36,38 +37,77 @@ import (
 	kclient "sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-var ErrNotFound = errors.New("not found")
+var (
+	ErrNotFound       = errors.New("not found")
+	ErrNOSUnavailable = errors.New("NOS unavailable")
+)
 
+const (
+	preCacheRetryDelay = 5 * time.Minute
+	nosRetryAfter      = "60"
+)
+
+type preCacheItem struct {
+	name    string
+	repo    string
+	version string
+}
+
+// preCacheBackground keeps retrying the images that aren't available, e.g. a user-provided NOS that isn't uploaded yet,
+// without blocking the rest, switches are asked to retry later for them in the meantime
 func (svc *service) preCacheBackground(ctx context.Context) error {
 	l := slog.With("background", "cacher")
 
-	l.Info("Starting pre-caching")
-
+	pending := []preCacheItem{}
 	for nosType, nosVersion := range svc.cfg.NOSVersions {
 		repo, ok := svc.cfg.NOSRepos[nosType]
 		if !ok {
 			return fmt.Errorf("NOS repo not found: %s", nosType) //nolint:err113
 		}
 
-		if _, err := svc.getCachedOrDownload(ctx, repo, nosVersion, true); err != nil {
-			return fmt.Errorf("pre-caching NOS %s %s: %w", nosType, nosVersion, err)
-		}
+		pending = append(pending, preCacheItem{name: "NOS " + string(nosType), repo: repo, version: nosVersion})
 	}
-
-	l.Info("NOS pre-caching done")
-
 	for platform, version := range svc.cfg.ONIEPlatformVersions {
 		repo, ok := svc.cfg.ONIERepos[platform]
 		if !ok {
 			return fmt.Errorf("ONIE repo not found: %s", platform) //nolint:err113
 		}
 
-		if _, err := svc.getCachedOrDownload(ctx, repo, version, true); err != nil {
-			return fmt.Errorf("pre-caching ONIE %s %s: %w", platform, version, err)
+		pending = append(pending, preCacheItem{name: "ONIE " + platform, repo: repo, version: version})
+	}
+
+	l.Info("Starting pre-caching", "items", len(pending))
+
+	for {
+		failed := []preCacheItem{}
+		for _, item := range pending {
+			if _, err := svc.getCachedOrDownload(ctx, item.repo, item.version, true); err != nil {
+				if ctx.Err() != nil {
+					return fmt.Errorf("context done: %w", ctx.Err())
+				}
+
+				l.Warn("Failed to pre-cache, retrying later", "item", item.name, "version", item.version, "error", err.Error())
+				failed = append(failed, item)
+
+				continue
+			}
+
+			l.Info("Pre-cached", "item", item.name, "version", item.version)
+		}
+
+		if len(failed) == 0 {
+			break
+		}
+		pending = failed
+
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("context done: %w", ctx.Err())
+		case <-time.After(preCacheRetryDelay):
 		}
 	}
 
-	l.Info("ONIE pre-caching done")
+	l.Info("Pre-caching done")
 
 	return nil
 }
@@ -120,6 +160,15 @@ func (svc *service) handleONIE(w http.ResponseWriter, r *http.Request) {
 
 		l.Info("NOS install")
 		if err := svc.streamNOSInstaller(ctx, sb, agent, secret, w); err != nil {
+			if errors.Is(err, ErrNOSUnavailable) {
+				l.Info("NOS not available yet", "error", err.Error())
+				w.Header().Set("Retry-After", nosRetryAfter)
+				w.WriteHeader(http.StatusServiceUnavailable)
+				attempt.Result = fcintapi.SwitchBootAttemptResultNOSUnavailable
+
+				return
+			}
+
 			l.Error("Failed to stream nos-install", "error", err.Error())
 			w.WriteHeader(http.StatusInternalServerError)
 
@@ -218,6 +267,10 @@ func (svc *service) streamNOSInstaller(ctx context.Context, sb *fcintapi.SwitchB
 
 	nosPath, err := svc.getCachedOrDownload(ctx, nosRepo, nosVersion, false)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("NOS %s %s: %w", nosType, nosVersion, ErrNOSUnavailable)
+		}
+
 		return fmt.Errorf("getting NOS: %w", err)
 	}
 
