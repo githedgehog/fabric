@@ -34,6 +34,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	kapierrors "k8s.io/apimachinery/pkg/api/errors"
 	kmetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"oras.land/oras-go/v2/errdef"
 	kclient "sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -88,7 +89,12 @@ func (svc *service) preCacheBackground(ctx context.Context) error {
 					return fmt.Errorf("context done: %w", ctx.Err())
 				}
 
-				l.Warn("Failed to pre-cache, retrying later", "item", item.name, "version", item.version, "error", err.Error())
+				// not uploaded yet is expected for user-provided NOS, anything else is likely a misconfiguration
+				if errors.Is(err, errdef.ErrNotFound) {
+					l.Warn("Not available yet, retrying later", "item", item.name, "version", item.version, "error", err.Error())
+				} else {
+					l.Error("Failed to pre-cache, retrying later", "item", item.name, "version", item.version, "error", err.Error())
+				}
 				failed = append(failed, item)
 
 				continue
