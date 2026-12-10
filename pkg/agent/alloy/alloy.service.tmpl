@@ -4,8 +4,11 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-User={{ .User }}
-ExecStart={{ .Binary }} run --server.http.listen-addr={{ .Listen }} --cluster.enabled=false --disable-reporting --storage.path={{ .Storage }} {{ .Config }}
+User={{ if .VRF }}root{{ else }}{{ .User }}{{ end }}
+ExecStart={{ if .VRF }}ip vrf exec {{ .VRF }} setpriv --reuid={{ .User }} --regid={{ .User }} --init-groups --reset-env {{ end }}{{ .Binary }} run --server.http.listen-addr={{ .Listen }} --cluster.enabled=false --disable-reporting --storage.path={{ .Storage }} {{ .Config }}
+{{- if .VRF }}
+SyslogIdentifier=alloy
+{{- end }}
 ExecReload=/usr/bin/env kill -HUP $MAINPID
 
 Restart=always
