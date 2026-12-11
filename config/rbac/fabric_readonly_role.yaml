@@ -1,0 +1,119 @@
+# Copyright 2026 Hedgehog
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Read-only access to every fabric API kind, for monitoring and inventory
+# integrations. No write verbs and no core resources (secrets included).
+#
+# NOTE: agents are included. Agent.spec currently holds switch user
+# credentials and the registry password, and RBAC cannot hide fields, so a
+# subject bound to this role can read them (as with agent-viewer-role).
+# See https://github.com/githedgehog/fabric/issues/1904
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/name: clusterrole
+    app.kubernetes.io/instance: fabric-readonly-role
+    app.kubernetes.io/component: rbac
+    app.kubernetes.io/created-by: fabric
+    app.kubernetes.io/part-of: fabric
+    app.kubernetes.io/managed-by: kustomize
+  name: fabric-readonly-role
+rules:
+- apiGroups:
+  - wiring.githedgehog.com
+  resources:
+  - connections
+  - fabrics
+  - servers
+  - serverprofiles
+  - switches
+  - switchgroups
+  - switchprofiles
+  - vlannamespaces
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - vpc.githedgehog.com
+  resources:
+  - externals
+  - externalattachments
+  - externalpeerings
+  - ipv4namespaces
+  - vpcs
+  - vpcattachments
+  - vpcpeerings
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - gateway.githedgehog.com
+  resources:
+  - gateways
+  - gatewaygroups
+  - gatewaypeerings
+  - vpcinfos
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - agent.githedgehog.com
+  resources:
+  - agents
+  - catalogs
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - gwint.githedgehog.com
+  resources:
+  - gatewayagents
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - fcint.githedgehog.com
+  resources:
+  - fabriccontrollers
+  - switchboots
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - dhcp.githedgehog.com
+  resources:
+  - dhcpsubnets
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - wiring.githedgehog.com
+  - vpc.githedgehog.com
+  - gateway.githedgehog.com
+  - agent.githedgehog.com
+  - gwint.githedgehog.com
+  - fcint.githedgehog.com
+  - dhcp.githedgehog.com
+  resources:
+  - "*/status"
+  verbs:
+  - get
