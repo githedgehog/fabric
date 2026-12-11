@@ -430,6 +430,14 @@ func planFabricConnections(agent *agentapi.Agent, spec *dozer.Spec) error {
 		return nil
 	}
 
+	// see README.plan.md - Loopback sessions and link failures
+	var ttlSecurityHops *uint8
+	disableConnectedCheck := new(true)
+	if agent.Spec.Config.EnableGTSM {
+		ttlSecurityHops = new(uint8(1))
+		disableConnectedCheck = nil
+	}
+
 	l2vpnNeighRMap := &dozer.SpecRouteMap{
 		Statements: map[string]*dozer.SpecRouteMapStatement{
 			fmt.Sprintf("%d", RouteMapMaxStatement): {
@@ -692,6 +700,7 @@ func planFabricConnections(agent *agentapi.Agent, spec *dozer.Spec) error {
 				IPv4UnicastExportPolicies: []string{RouteMapProtocolLoopbackOnly},
 				BFDProfile:                bfdProfile,
 				ExtendedNexthop:           extendedNexthop,
+				TTLSecurityHops:           ttlSecurityHops,
 			}
 		}
 	}
@@ -722,7 +731,8 @@ func planFabricConnections(agent *agentapi.Agent, spec *dozer.Spec) error {
 			IPv4UnicastExportPolicies: []string{loopbackRouteMap},
 			L2VPNEVPN:                 new(true),
 			L2VPNEVPNImportPolicies:   []string{RouteMapL2VPNNeighbors},
-			DisableConnectedCheck:     new(true),
+			DisableConnectedCheck:     disableConnectedCheck,
+			TTLSecurityHops:           ttlSecurityHops,
 			UpdateSource:              new(ownProtocolIPStr),
 		}
 	}
@@ -731,6 +741,14 @@ func planFabricConnections(agent *agentapi.Agent, spec *dozer.Spec) error {
 }
 
 func planMeshConnections(agent *agentapi.Agent, spec *dozer.Spec) error {
+	// see README.plan.md - Loopback sessions and link failures
+	var ttlSecurityHops *uint8
+	disableConnectedCheck := new(true)
+	if agent.Spec.Config.EnableGTSM {
+		ttlSecurityHops = new(uint8(1))
+		disableConnectedCheck = nil
+	}
+
 	peers := make(map[string]bool)
 
 	for connName, conn := range agent.Spec.Connections {
@@ -862,6 +880,7 @@ func planMeshConnections(agent *agentapi.Agent, spec *dozer.Spec) error {
 				IPv4UnicastExportPolicies: []string{RouteMapProtocolLoopbackOnly},
 				BFDProfile:                bfdProfile,
 				ExtendedNexthop:           extendedNexthop,
+				TTLSecurityHops:           ttlSecurityHops,
 			}
 		}
 	}
@@ -894,7 +913,8 @@ func planMeshConnections(agent *agentapi.Agent, spec *dozer.Spec) error {
 			IPv4UnicastExportPolicies: []string{RouteMapLoopbackAllVTEPs},
 			L2VPNEVPN:                 new(true),
 			L2VPNEVPNImportPolicies:   []string{RouteMapL2VPNNeighbors},
-			DisableConnectedCheck:     new(true),
+			DisableConnectedCheck:     disableConnectedCheck,
+			TTLSecurityHops:           ttlSecurityHops,
 			UpdateSource:              new(ownProtocolIPStr),
 		}
 	}
@@ -2125,7 +2145,9 @@ func planDefaultVRFWithBGP(agent *agentapi.Agent, spec *dozer.Spec) error {
 		RouterID:           new(ip.String()),
 		NetworkImportCheck: new(true), // default
 		ASDot:              new(true),
-		Neighbors:          map[string]*dozer.SpecVRFBGPNeighbor{},
+		// see README.plan.md - Loopback sessions and link failures
+		DisableFastExtFailover: agent.Spec.Config.EnableGTSM,
+		Neighbors:              map[string]*dozer.SpecVRFBGPNeighbor{},
 		IPv4Unicast: dozer.SpecVRFBGPIPv4Unicast{
 			Enabled:  true,
 			MaxPaths: new(getMaxPaths(agent)),

@@ -269,6 +269,7 @@ network-instances:
             config:
               as: 65100
               as-notation: ASDOT
+              fast-external-failover: true
               network-import-check: true
               router-id: 172.30.8.0
           neighbors:

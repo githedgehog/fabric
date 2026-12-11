@@ -3625,6 +3625,7 @@ _Appears in:_
 | `leafASNStart` _integer_ | LeafASNStart is the first ASN of the range leaves of this Fabric are allocated from |  | Format: int64 <br />Maximum: 4.294967295e+09 <br />Minimum: 0 <br /> |
 | `leafASNEnd` _integer_ | LeafASNEnd is the last ASN of the range leaves of this Fabric are allocated from |  | Format: int64 <br />Maximum: 4.294967295e+09 <br />Minimum: 0 <br /> |
 | `disableBFD` _boolean_ | DisableBFD disables BFD on the links between switches and on the sessions with the gateways |  |  |
+| `enableGTSM` _boolean_ | EnableGTSM uses GTSM (TTL security) on the BGP sessions between switches. Both ends of a session need it, so<br />enable it only once every switch runs an agent that supports it. Only SONiC switches use it. |  |  |
 | `domains` _object (keys:string, values:[FabricDomainSpec](#fabricdomainspec))_ | Domains is the set of spine layers in this Fabric, at least one is required |  |  |
 
 
