@@ -32,6 +32,7 @@ import (
 	gwintapi "go.githedgehog.com/fabric/api/gwint/v1alpha1"
 	vpcapi "go.githedgehog.com/fabric/api/vpc/v1beta1"
 	wiringapi "go.githedgehog.com/fabric/api/wiring/v1beta1"
+	"go.githedgehog.com/fabric/pkg/util/apiutil"
 	kapierrors "k8s.io/apimachinery/pkg/api/errors"
 	kmetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	kclient "sigs.k8s.io/controller-runtime/pkg/client"
@@ -53,13 +54,15 @@ type PortOut struct {
 	VPCAttachments      map[string]*vpcapi.VPCAttachmentSpec      `json:"vpcAttachments,omitempty"`
 	AttachedVPCs        map[string]*vpcapi.VPCSpec                `json:"attachedVPCs,omitempty"`
 	ExternalAttachments map[string]*vpcapi.ExternalAttachmentSpec `json:"externalAttachments,omitempty"` // if External conn
+	Collected           *apiutil.Collected                        `json:"collected,omitempty"`
 
 	// if a gateway port
 	GatewayInterfaceState   *gwintapi.GatewayStateInterface   `json:"gatewayInterfaceState,omitempty"`
 	GatewayTransceiverState *gwintapi.GatewayStateTransceiver `json:"gatewayTransceiverState,omitempty"`
+	GatewayCollected        *apiutil.Collected                `json:"gatewayCollected,omitempty"`
 }
 
-func (out *PortOut) MarshalText(_ PortIn, now time.Time) (string, error) {
+func (out *PortOut) MarshalText(in PortIn, now time.Time) (string, error) {
 	str := strings.Builder{}
 
 	if out.ConnectionName != nil && out.Connection != nil {
@@ -70,6 +73,16 @@ func (out *PortOut) MarshalText(_ PortIn, now time.Time) (string, error) {
 			return "", errors.Wrap(err, "failed to marshal Connection")
 		}
 		str.Write(data)
+	}
+
+	device, _, _ := strings.Cut(in.Port, "/")
+	if out.Collected != nil {
+		str.WriteString("\n")
+		str.WriteString(deviceHeader("Switch", device, *out.Collected, now))
+	}
+	if out.GatewayCollected != nil {
+		str.WriteString("\n")
+		str.WriteString(deviceHeader("Gateway", device, *out.GatewayCollected, now))
 	}
 
 	if out.InterfaceState != nil && out.InterfaceState.Counters != nil {
@@ -409,6 +422,10 @@ func Port(ctx context.Context, kube kclient.Reader, in PortIn) (*PortOut, error)
 		return out, nil
 	}
 
+	out.Collected = &apiutil.Collected{Time: agent.Status.LastHeartbeat, Stale: agent.IsHeartbeatStale(time.Now())}
+	// there is no strict mode for a single port
+	_ = checkStale(swName, *out.Collected, false)
+
 	if agent.Status.State.Breakouts != nil {
 		state, exists := agent.Status.State.Breakouts[portName]
 		if exists {
@@ -507,6 +524,7 @@ func gatewayPort(ctx context.Context, kube kclient.Reader, port, gwName, ifaceNa
 		return nil, fmt.Errorf("getting gateway agent %s: %w", gwName, err)
 	}
 
+	out.GatewayCollected = &apiutil.Collected{Time: ag.Status.State.LastCollectedTime}
 	if state, ok := ag.Status.State.Interfaces[ifaceName]; ok {
 		out.GatewayInterfaceState = &state
 	}

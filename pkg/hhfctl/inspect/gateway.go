@@ -60,6 +60,7 @@ func (out *GatewayOut) MarshalText(in GatewayIn, now time.Time) (string, error) 
 		if !out.State.LastAppliedTime.IsZero() {
 			applied = HumanizeTime(now, out.State.LastAppliedTime.Time)
 		}
+		heartbeat = neverHeartbeat
 		if !out.State.LastHeartbeat.IsZero() {
 			heartbeat = HumanizeTime(now, out.State.LastHeartbeat.Time)
 		}
