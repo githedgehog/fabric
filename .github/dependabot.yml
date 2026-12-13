@@ -24,6 +24,11 @@ updates:
       timezone: "America/Los_Angeles"
     labels:
       - "dependencies"
+    # direct deps only by default, but x/net & co are mostly indirect and carry security fixes
+    allow:
+      - dependency-type: "direct"
+      - dependency-name: "golang.org/x/*"
+        dependency-type: "all"
     groups:
       gox:
         patterns:
