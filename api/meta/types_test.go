@@ -208,6 +208,36 @@ func TestFabricConfigCommunities(t *testing.T) {
 	}
 }
 
+func TestFabricConfigESLAGESIPrefix(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		prefix  string
+		cumulus bool
+		err     string
+	}{
+		{name: "type-0", prefix: "00:f2:00:00:"},
+		{name: "type-0-on-cumulus", prefix: "00:f2:00:00:", cumulus: true},
+		{name: "not-type-0", prefix: "03:f2:00:00:"},
+		{name: "not-type-0-on-cumulus", prefix: "03:f2:00:00:", cumulus: true, err: `eslagESIPrefix "03:f2:00:00:" must start with 00`},
+		{name: "not-hex", prefix: "00:g2:00:00:", err: `eslagESIPrefix "00:g2:00:00:" isn't 4 hex bytes`},
+		{name: "odd-digits", prefix: "00:f2:00:0::", err: `eslagESIPrefix "00:f2:00:0::" isn't 4 hex bytes`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := testFabricConfig("50000:50000")
+			cfg.ESLAGESIPrefix = tt.prefix
+			cfg.IncludeCumulus = tt.cumulus
+
+			_, err := cfg.Init(testValidators)
+			if tt.err != "" {
+				require.ErrorContains(t, err, tt.err)
+
+				return
+			}
+			require.NoError(t, err)
+		})
+	}
+}
+
 func TestNOSFeaturesForAllTypes(t *testing.T) {
 	for _, nosType := range meta.NOSTypes {
 		_, err := meta.GetNOSFeatures(nosType)

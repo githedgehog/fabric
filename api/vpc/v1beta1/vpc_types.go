@@ -743,6 +743,7 @@ func (vpc *VPC) Validate(ctx context.Context, kube kclient.Reader, fabricCfg *me
 		}
 	}
 
+	staticPrefixes := map[netip.Prefix]bool{}
 	for idx, staticRoute := range vpc.Spec.StaticRoutes {
 		if staticRoute.Prefix == "" {
 			return nil, errors.Errorf("static route #%d: prefix is required", idx)
@@ -752,13 +753,25 @@ func (vpc *VPC) Validate(ctx context.Context, kube kclient.Reader, fabricCfg *me
 		if err != nil {
 			return nil, errors.Wrapf(err, "static route #%d: failed to parse prefix %s", idx, staticRoute.Prefix)
 		}
+		if !staticNet.Addr().Is4() {
+			return nil, fmt.Errorf("static route #%d: prefix %s is not IPv4", idx, staticRoute.Prefix) //nolint:err113
+		}
 
 		if staticNet.Addr() != staticNet.Masked().Addr() {
 			return nil, errors.Errorf("static route #%d: prefix %s is invalid: inconsistent IP address and mask", idx, staticRoute.Prefix)
 		}
+		if staticPrefixes[staticNet] {
+			return nil, fmt.Errorf("static route #%d: duplicate prefix %s", idx, staticRoute.Prefix) //nolint:err113
+		}
+		staticPrefixes[staticNet] = true
 
 		if len(staticRoute.NextHops) == 0 {
 			return nil, errors.Errorf("static route #%d: at least one next hop is required", idx)
+		}
+		for _, nextHop := range staticRoute.NextHops {
+			if addr, err := netip.ParseAddr(nextHop); err != nil || !addr.Is4() {
+				return nil, fmt.Errorf("static route #%d: next hop %s is not a valid IPv4 address", idx, nextHop) //nolint:err113
+			}
 		}
 	}
 

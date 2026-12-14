@@ -702,6 +702,52 @@ func TestVPCValidation(t *testing.T) {
 			err: true,
 		},
 		{
+			name: "static routes",
+			vpc: vpcGen("vpc-01", func(vpc *v1beta1.VPC) {
+				vpc.Spec.StaticRoutes = []v1beta1.VPCStaticRoute{
+					{Prefix: "172.16.0.0/12", NextHops: []string{"10.0.0.1", "10.0.0.2"}},
+					{Prefix: "192.168.0.0/16", NextHops: []string{"10.0.0.1"}},
+				}
+			}),
+		},
+		{
+			name: "static route IPv6 prefix",
+			vpc: vpcGen("vpc-01", func(vpc *v1beta1.VPC) {
+				vpc.Spec.StaticRoutes = []v1beta1.VPCStaticRoute{
+					{Prefix: "fd00::/64", NextHops: []string{"10.0.0.1"}},
+				}
+			}),
+			err: true,
+		},
+		{
+			name: "static route IPv6 next hop",
+			vpc: vpcGen("vpc-01", func(vpc *v1beta1.VPC) {
+				vpc.Spec.StaticRoutes = []v1beta1.VPCStaticRoute{
+					{Prefix: "172.16.0.0/12", NextHops: []string{"fd00::1"}},
+				}
+			}),
+			err: true,
+		},
+		{
+			name: "static route invalid next hop",
+			vpc: vpcGen("vpc-01", func(vpc *v1beta1.VPC) {
+				vpc.Spec.StaticRoutes = []v1beta1.VPCStaticRoute{
+					{Prefix: "172.16.0.0/12", NextHops: []string{"10.0.0.1/32"}},
+				}
+			}),
+			err: true,
+		},
+		{
+			name: "static route duplicate prefix",
+			vpc: vpcGen("vpc-01", func(vpc *v1beta1.VPC) {
+				vpc.Spec.StaticRoutes = []v1beta1.VPCStaticRoute{
+					{Prefix: "172.16.0.0/12", NextHops: []string{"10.0.0.1"}},
+					{Prefix: "172.16.0.0/12", NextHops: []string{"10.0.0.2"}},
+				}
+			}),
+			err: true,
+		},
+		{
 			name: "subnet not in ipv4namespace",
 			vpc: vpcGen("vpc-01", func(vpc *v1beta1.VPC) {
 				vpc.Spec.Subnets["default"].Subnet = "172.16.0.0/24"

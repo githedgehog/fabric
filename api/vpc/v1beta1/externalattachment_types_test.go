@@ -209,6 +209,33 @@ func TestExternalAttachmentValidation(t *testing.T) {
 			err:     true,
 		},
 		{
+			name:    "BGP external attachment with IPv6 switch IP",
+			extAtt:  l3ExtAttGen("ext-att-01i", func(att *v1beta1.ExternalAttachment) { att.Spec.Switch.IP = "fd00::5/127" }),
+			objects: baseObjs,
+			err:     true,
+		},
+		{
+			name:    "BGP external attachment with IPv6 neighbor IP",
+			extAtt:  l3ExtAttGen("ext-att-01j", func(att *v1beta1.ExternalAttachment) { att.Spec.Neighbor.IP = "fd00::4" }),
+			objects: baseObjs,
+			err:     true,
+		},
+		{
+			name:    "static external attachment with IPv6 remote IP",
+			extAtt:  staticExtAttGen("ext-att-02i", func(att *v1beta1.ExternalAttachment) { att.Spec.Static.RemoteIP = "fd00::2" }),
+			objects: baseObjs,
+			err:     true,
+		},
+		{
+			name: "static external attachment with IPv6 IP",
+			extAtt: staticExtAttGen("ext-att-02j", func(att *v1beta1.ExternalAttachment) {
+				att.Spec.Static.Proxy = false
+				att.Spec.Static.IP = "fd00::1/64"
+			}),
+			objects: baseObjs,
+			err:     true,
+		},
+		{
 			name: "BGP external attachment with prefix limit",
 			extAtt: l3ExtAttGen("ext-att-01d", func(att *v1beta1.ExternalAttachment) {
 				att.Spec.Neighbor.PrefixLimit = &v1beta1.ExternalAttachmentPrefixLimit{Max: 1000, RestartMinutes: 10, WarningThresholdPct: 90}
