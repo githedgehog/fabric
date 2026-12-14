@@ -870,6 +870,14 @@ func (sw *Switch) Validate(ctx context.Context, kube kclient.Reader, fabricCfg *
 				AnnotationSwitchLanesPerPort, sw.Spec.Profile, sp.Spec.NOSType)
 		}
 
+		nos, err := meta.GetNOSFeatures(sp.Spec.NOSType)
+		if err != nil {
+			return nil, fmt.Errorf("switch profile %s: %w", sw.Spec.Profile, err)
+		}
+		if len(domains) > 1 && !nos.MultiDomain {
+			return nil, fmt.Errorf("more than one domain isn't supported on switch %s with NOS %s", sw.Name, sp.Spec.NOSType) //nolint:err113
+		}
+
 		for name, speed := range sw.Spec.PortGroupSpeeds {
 			group, exists := sp.Spec.PortGroups[name]
 			if !exists {

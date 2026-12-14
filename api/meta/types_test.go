@@ -16,6 +16,7 @@ package meta_test
 
 import (
 	"context"
+	"fmt"
 	"net/netip"
 	"testing"
 
@@ -203,6 +204,46 @@ func TestFabricConfigCommunities(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, tt.base, cfg.BaseVPCCommunity)
 			require.Equal(t, tt.gateway, cfg.GatewayCommunities)
+		})
+	}
+}
+
+func TestNOSFeaturesForAllTypes(t *testing.T) {
+	for _, nosType := range meta.NOSTypes {
+		_, err := meta.GetNOSFeatures(nosType)
+		require.NoError(t, err, nosType)
+	}
+
+	_, err := meta.GetNOSFeatures("unknown")
+	require.Error(t, err)
+}
+
+func TestFabricConfigGatewayCommunitiesLimit(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		count   int
+		cumulus bool
+		err     bool
+	}{
+		{name: "max-on-cumulus", count: 100, cumulus: true},
+		{name: "above-max-on-cumulus", count: 101, cumulus: true, err: true},
+		{name: "above-max-without-cumulus", count: 101},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			comms := make([]string, 0, tt.count)
+			for idx := range tt.count {
+				comms = append(comms, fmt.Sprintf("50001:%d", idx))
+			}
+			cfg := testFabricConfig("50000:50000", comms...)
+			cfg.IncludeCumulus = tt.cumulus
+
+			_, err := cfg.Init(testValidators)
+			if tt.err {
+				require.ErrorContains(t, err, "gatewayCommunities: 101 is more than the 100 supported on cumulus-vx switches")
+
+				return
+			}
+			require.NoError(t, err)
 		})
 	}
 }

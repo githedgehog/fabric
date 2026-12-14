@@ -176,6 +176,9 @@ func TestConnectionValidation(t *testing.T) {
 	otherFabric = append(otherFabric, withName("other", &wiringapi.Fabric{}))
 
 	spine, leaf1, leaf2 := base[0], base[1], base[2]
+	cumulusLeaf2, ok := leaf2.DeepCopyObject().(*wiringapi.Switch)
+	require.True(t, ok)
+	cumulusLeaf2.Spec.Profile = switchprofile.CumulusVX.Name
 	inDomains := func(obj kclient.Object, domains ...string) kclient.Object {
 		sw, ok := obj.DeepCopyObject().(*wiringapi.Switch)
 		require.True(t, ok)
@@ -271,6 +274,13 @@ func TestConnectionValidation(t *testing.T) {
 			conn:       meshConnGen("mesh-1"),
 			withClient: true,
 			objects:    []kclient.Object{spine, inDomains(leaf1, "plane-b"), inDomains(leaf2, "plane-b")},
+		},
+		{
+			name:       "mesh-conn-on-cumulus",
+			conn:       meshConnGen("mesh-1"),
+			withClient: true,
+			objects:    []kclient.Object{spine, leaf1, cumulusLeaf2},
+			err:        true,
 		},
 		{
 			name:       "mesh-conn-across-domains",
@@ -980,6 +990,7 @@ func TestConnectionValidation(t *testing.T) {
 				ReservedSubnets: []string{"172.30.1.0/24"},
 				FabricSubnet:    "172.30.128.0/24",
 				FabricMode:      meta.FabricModeSpineLeaf,
+				IncludeCumulus:  true,
 				ExtraValidators: meta.ExtraValidators{
 					Connection: func(context.Context, kclient.Reader, kclient.Object) error { return nil },
 				},

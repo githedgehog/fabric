@@ -310,6 +310,22 @@ func (attach *VPCAttachment) Validate(ctx context.Context, kube kclient.Reader, 
 					return nil, errors.Errorf("vpc mode %s is not supported on switch profile %s", vpc.Spec.Mode, sw.Spec.Profile)
 				}
 			}
+
+			nos, err := meta.GetNOSFeatures(sp.Spec.NOSType)
+			if err != nil {
+				return nil, fmt.Errorf("switch profile %s: %w", sp.Name, err)
+			}
+			if vpc.Spec.Mode == VPCModeL3VNI && !nos.VPCModeL3VNI {
+				return nil, fmt.Errorf("vpc mode %s isn't supported on switch %s with NOS %s", vpc.Spec.Mode, switchName, sp.Spec.NOSType) //nolint:err113
+			}
+			// the subnets of the attached VPCs are all configured on the switch, not only the attached one
+			if !nos.VPCDHCPRelay {
+				for _, name := range slices.Sorted(maps.Keys(vpc.Spec.Subnets)) {
+					if subnet := vpc.Spec.Subnets[name]; subnet != nil && subnet.DHCP.Relay != "" {
+						return nil, fmt.Errorf("vpc %s subnet %s DHCP relay isn't supported on switch %s with NOS %s", vpcName, name, switchName, sp.Spec.NOSType) //nolint:err113
+					}
+				}
+			}
 		}
 
 		attaches := &VPCAttachmentList{}
