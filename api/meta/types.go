@@ -17,6 +17,7 @@ package meta
 import (
 	"cmp"
 	"context"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"net/netip"
@@ -355,6 +356,14 @@ func (cfg *FabricConfig) Init(extraValidators ExtraValidators) (*FabricConfig, e
 		}
 		if len(cfg.ESLAGESIPrefix) != 12 {
 			return nil, errors.Errorf("config: eslagESIPrefix should be a valid 12 hex long prefix, e.g. '00:f2:00:00:'")
+		}
+		esiPrefix, err := hex.DecodeString(strings.ReplaceAll(cfg.ESLAGESIPrefix, ":", ""))
+		if err != nil || len(esiPrefix) != 4 {
+			return nil, fmt.Errorf("config: eslagESIPrefix %q isn't 4 hex bytes, e.g. '00:f2:00:00:'", cfg.ESLAGESIPrefix) //nolint:err113
+		}
+		// the Cumulus agent builds a type-0 ESI from it
+		if cfg.IncludeCumulus && esiPrefix[0] != 0 {
+			return nil, fmt.Errorf("config: eslagESIPrefix %q must start with 00 with Cumulus included", cfg.ESLAGESIPrefix) //nolint:err113
 		}
 	}
 

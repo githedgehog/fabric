@@ -862,6 +862,10 @@ func (conn *Connection) Validate(ctx context.Context, kube kclient.Reader, fabri
 			}
 			switchObjs[switchName] = sw
 
+			if conn.Spec.StaticExternal != nil && sw.Spec.Role.IsSpine() {
+				return nil, fmt.Errorf("static external connection isn't supported on spine %s", switchName) //nolint:err113
+			}
+
 			if conn.Spec.ESLAG != nil {
 				if sw.Spec.Redundancy.Group != "" {
 					if rGroup != "" && rGroup != sw.Spec.Redundancy.Group {

@@ -413,11 +413,11 @@ func (attach *ExternalAttachment) Validate(ctx context.Context, kube kclient.Rea
 			return nil, errors.Errorf("switch.ip and neighbor.ip must be either both set or both empty (unnumbered)")
 		}
 		if attach.Spec.Switch.IP != "" {
-			if _, _, err := net.ParseCIDR(attach.Spec.Switch.IP); err != nil {
-				return nil, errors.New("switch.ip is not a valid IP CIDR")
+			if prefix, err := netip.ParsePrefix(attach.Spec.Switch.IP); err != nil || !prefix.Addr().Is4() {
+				return nil, fmt.Errorf("switch.ip is not a valid IPv4 CIDR") //nolint:err113
 			}
-			if ip := net.ParseIP(attach.Spec.Neighbor.IP); ip == nil {
-				return nil, errors.New("neighbor.ip is not a valid IP address")
+			if ip, err := netip.ParseAddr(attach.Spec.Neighbor.IP); err != nil || !ip.Is4() {
+				return nil, fmt.Errorf("neighbor.ip is not a valid IPv4 address") //nolint:err113
 			}
 		}
 		if limit := attach.Spec.Neighbor.PrefixLimit; limit != nil {
@@ -470,16 +470,15 @@ func (attach *ExternalAttachment) Validate(ctx context.Context, kube kclient.Rea
 		if attach.Spec.Static.RemoteIP == "" {
 			return nil, errors.Errorf("static.remoteIP is required for static external attachment")
 		}
-		_, err := netip.ParseAddr(attach.Spec.Static.RemoteIP)
-		if err != nil {
-			return nil, errors.New("static.remoteIP is not a valid IP address")
+		if ip, err := netip.ParseAddr(attach.Spec.Static.RemoteIP); err != nil || !ip.Is4() {
+			return nil, fmt.Errorf("static.remoteIP is not a valid IPv4 address") //nolint:err113
 		}
 		if (attach.Spec.Static.IP == "" && !attach.Spec.Static.Proxy) || (attach.Spec.Static.IP != "" && attach.Spec.Static.Proxy) {
 			return nil, errors.Errorf("either static.ip or static.proxy must be set for static external attachment")
 		}
 		if attach.Spec.Static.IP != "" {
-			if _, _, err := net.ParseCIDR(attach.Spec.Static.IP); err != nil {
-				return nil, errors.New("static.ip is not a valid IP CIDR")
+			if prefix, err := netip.ParsePrefix(attach.Spec.Static.IP); err != nil || !prefix.Addr().Is4() {
+				return nil, fmt.Errorf("static.ip is not a valid IPv4 CIDR") //nolint:err113
 			}
 		}
 		// SONiC's FRR cannot attach BFD to a static route, only to a BGP session

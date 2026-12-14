@@ -208,6 +208,9 @@ func TestConnectionValidation(t *testing.T) {
 			Subnets:      []string{"10.10.0.0/16"},
 		}}},
 	}})
+	staticExtConnOnSpine, ok := staticExtConn.DeepCopyObject().(*wiringapi.Connection)
+	require.True(t, ok)
+	staticExtConnOnSpine.Spec.StaticExternal.Link.Switch.Port = "spine-01/E1/1"
 	server := withName("server-01", &wiringapi.Server{})
 	unbundledConn := func(name, switchPort, serverPort string) *wiringapi.Connection {
 		return withName(name, &wiringapi.Connection{Spec: wiringapi.ConnectionSpec{
@@ -333,6 +336,13 @@ func TestConnectionValidation(t *testing.T) {
 			conn:       staticExtConn,
 			withClient: true,
 			objects:    []kclient.Object{spine, inDomains(leaf1, "default", "plane-b"), leaf2},
+			err:        true,
+		},
+		{
+			name:       "static-external-conn-on-spine",
+			conn:       staticExtConnOnSpine,
+			withClient: true,
+			objects:    base,
 			err:        true,
 		},
 		{
