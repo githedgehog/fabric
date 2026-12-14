@@ -768,10 +768,16 @@ func (vpc *VPC) Validate(ctx context.Context, kube kclient.Reader, fabricCfg *me
 		if len(staticRoute.NextHops) == 0 {
 			return nil, errors.Errorf("static route #%d: at least one next hop is required", idx)
 		}
+		nextHops := map[netip.Addr]bool{}
 		for _, nextHop := range staticRoute.NextHops {
-			if addr, err := netip.ParseAddr(nextHop); err != nil || !addr.Is4() {
+			addr, err := netip.ParseAddr(nextHop)
+			if err != nil || !addr.Is4() {
 				return nil, fmt.Errorf("static route #%d: next hop %s is not a valid IPv4 address", idx, nextHop) //nolint:err113
 			}
+			if nextHops[addr] {
+				return nil, fmt.Errorf("static route #%d: duplicate next hop %s", idx, nextHop) //nolint:err113
+			}
+			nextHops[addr] = true
 		}
 	}
 

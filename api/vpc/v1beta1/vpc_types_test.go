@@ -738,6 +738,15 @@ func TestVPCValidation(t *testing.T) {
 			err: true,
 		},
 		{
+			name: "static route duplicate next hop",
+			vpc: vpcGen("vpc-01", func(vpc *v1beta1.VPC) {
+				vpc.Spec.StaticRoutes = []v1beta1.VPCStaticRoute{
+					{Prefix: "172.16.0.0/12", NextHops: []string{"10.0.0.1", "10.0.0.1"}},
+				}
+			}),
+			err: true,
+		},
+		{
 			name: "static route duplicate prefix",
 			vpc: vpcGen("vpc-01", func(vpc *v1beta1.VPC) {
 				vpc.Spec.StaticRoutes = []v1beta1.VPCStaticRoute{
