@@ -17,6 +17,7 @@ package v1beta1
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"net"
 	"net/netip"
@@ -573,23 +574,35 @@ func (attach *ExternalAttachment) Validate(ctx context.Context, kube kclient.Rea
 			}
 		}
 
-		// the Cumulus switches can't match the ICMP code and use the last seq for the rule closing the user ones
-		unsupported := func(stmt ACLStatement) bool { return stmt.ICMPCode != nil || stmt.Seq == math.MaxUint16 }
-		if attach.Spec.InboundACL != nil && slices.ContainsFunc(attach.Spec.InboundACL.Statements, unsupported) {
-			for name, sw := range extSwitches {
+		// the switch profile is only needed for what some NOS types don't support
+		nosDependent := func(stmt ACLStatement) bool { return stmt.ICMPCode != nil || stmt.Seq == math.MaxUint16 }
+		if (attach.Spec.Static != nil && attach.Spec.Static.Proxy) || attach.Spec.Neighbor.PrefixLimit != nil ||
+			(attach.Spec.InboundACL != nil && slices.ContainsFunc(attach.Spec.InboundACL.Statements, nosDependent)) {
+			for _, name := range slices.Sorted(maps.Keys(extSwitches)) {
+				sw := extSwitches[name]
 				sp := &wiringapi.SwitchProfile{}
 				if err := kube.Get(ctx, ktypes.NamespacedName{Name: sw.Spec.Profile, Namespace: attach.Namespace}, sp); err != nil {
 					return nil, fmt.Errorf("failed to read switch profile %s of switch %s: %w", sw.Spec.Profile, name, err)
 				}
-				if !slices.Contains(meta.NOSTypesCumulus, sp.Spec.NOSType) {
-					continue
+				nos, err := meta.GetNOSFeatures(sp.Spec.NOSType)
+				if err != nil {
+					return nil, fmt.Errorf("switch profile %s: %w", sp.Name, err)
 				}
-				for _, stmt := range attach.Spec.InboundACL.Statements {
-					if stmt.ICMPCode != nil {
-						return nil, fmt.Errorf("inbound ACL statement %d: ICMP code isn't supported on Cumulus switch %s", stmt.Seq, name) //nolint:err113
-					}
-					if stmt.Seq == math.MaxUint16 {
-						return nil, fmt.Errorf("inbound ACL statement %d: seq is reserved on Cumulus switch %s", stmt.Seq, name) //nolint:err113
+
+				if attach.Spec.Static != nil && attach.Spec.Static.Proxy && !nos.ExternalStaticProxyARP {
+					return nil, fmt.Errorf("static proxy-ARP isn't supported on switch %s with NOS %s", name, sp.Spec.NOSType) //nolint:err113
+				}
+				if attach.Spec.Neighbor.PrefixLimit != nil && !nos.ExternalPrefixLimit {
+					return nil, fmt.Errorf("neighbor prefix limit isn't supported on switch %s with NOS %s", name, sp.Spec.NOSType) //nolint:err113
+				}
+				if attach.Spec.InboundACL != nil {
+					for _, stmt := range attach.Spec.InboundACL.Statements {
+						if stmt.ICMPCode != nil && !nos.ExternalACLICMPCode {
+							return nil, fmt.Errorf("inbound ACL statement %d: ICMP code isn't supported on switch %s with NOS %s", stmt.Seq, name, sp.Spec.NOSType) //nolint:err113
+						}
+						if stmt.Seq > nos.ExternalACLMaxSeq {
+							return nil, fmt.Errorf("inbound ACL statement %d: seq isn't supported on switch %s with NOS %s", stmt.Seq, name, sp.Spec.NOSType) //nolint:err113
+						}
 					}
 				}
 			}

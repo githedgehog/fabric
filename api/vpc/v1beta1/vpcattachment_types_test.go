@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go.githedgehog.com/fabric/api/meta"
 	"go.githedgehog.com/fabric/api/vpc/v1beta1"
 	wiringapi "go.githedgehog.com/fabric/api/wiring/v1beta1"
 	kmetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -49,13 +50,24 @@ func TestVPCAttachmentValidation(t *testing.T) {
 		Domains: map[string]wiringapi.FabricDomainSpec{wiringapi.DefaultFabricDomain: {}, planeB: {}},
 	}}
 	profile := &wiringapi.SwitchProfile{ObjectMeta: objMeta("profile"), Spec: wiringapi.SwitchProfileSpec{
+		NOSType:  meta.NOSTypeSONiCBCMBase,
 		Features: wiringapi.SwitchProfileFeatures{L2VNI: true, L3VNI: true},
 	}}
+	cumulusProfile := profile.DeepCopy()
+	cumulusProfile.Spec.NOSType = meta.NOSTypeCumulusMlx
 	vpcIn := func(domains ...string) *v1beta1.VPC {
 		vpc := vpcGen("vpc-01")
 		vpc.Spec.Topology.Domains = domains
 
 		return vpc
+	}
+	l3vni := vpcIn(wiringapi.DefaultFabricDomain)
+	l3vni.Spec.Mode = v1beta1.VPCModeL3VNI
+	// the relay is on a subnet other than the attached one
+	withRelay := vpcIn(wiringapi.DefaultFabricDomain)
+	withRelay.Spec.Subnets["relayed"] = &v1beta1.VPCSubnet{
+		Subnet: "10.0.2.0/24", Gateway: "10.0.2.1", VLAN: 101,
+		DHCP: v1beta1.VPCDHCP{Relay: "10.10.0.1/32"},
 	}
 	attach := func(name, subnet, conn string) *v1beta1.VPCAttachment {
 		attach := &v1beta1.VPCAttachment{ObjectMeta: objMeta(name), Spec: v1beta1.VPCAttachmentSpec{Subnet: subnet, Connection: conn}}
@@ -70,8 +82,39 @@ func TestVPCAttachmentValidation(t *testing.T) {
 		name    string
 		attach  *v1beta1.VPCAttachment
 		objects []kclient.Object
+		cumulus bool
 		err     string
 	}{
+		{
+			name:    "l3vni vpc",
+			attach:  onUnbundled,
+			objects: []kclient.Object{l3vni, unbundled, sw("leaf-01")},
+		},
+		{
+			name:    "l3vni vpc on cumulus",
+			attach:  onUnbundled,
+			objects: []kclient.Object{l3vni, unbundled, sw("leaf-01")},
+			cumulus: true,
+			err:     "vpc mode l3vni isn't supported on switch leaf-01 with NOS cumulus-mlx",
+		},
+		{
+			name:    "l2vni vpc on cumulus",
+			attach:  onUnbundled,
+			objects: []kclient.Object{vpcIn(wiringapi.DefaultFabricDomain), unbundled, sw("leaf-01")},
+			cumulus: true,
+		},
+		{
+			name:    "dhcp relay",
+			attach:  onUnbundled,
+			objects: []kclient.Object{withRelay, unbundled, sw("leaf-01")},
+		},
+		{
+			name:    "dhcp relay on cumulus",
+			attach:  onUnbundled,
+			objects: []kclient.Object{withRelay, unbundled, sw("leaf-01")},
+			cumulus: true,
+			err:     "vpc vpc-01 subnet relayed DHCP relay isn't supported on switch leaf-01 with NOS cumulus-mlx",
+		},
 		{
 			name:    "valid",
 			attach:  onUnbundled,
@@ -163,7 +206,11 @@ func TestVPCAttachmentValidation(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(append(tt.objects, profile, fabric)...).Build()
+			sp := profile
+			if tt.cumulus {
+				sp = cumulusProfile
+			}
+			kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(append(tt.objects, sp, fabric)...).Build()
 
 			_, err := tt.attach.Validate(t.Context(), kube, nil)
 			if tt.err == "" {

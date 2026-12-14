@@ -790,6 +790,41 @@ func (vpc *VPC) Validate(ctx context.Context, kube kclient.Reader, fabricCfg *me
 			}
 		}
 
+		// the VPC could be built on any leaf in its domains, through an attachment, a peering or an external
+		if vpc.Spec.Mode == VPCModeL3VNI {
+			profiles := &wiringapi.SwitchProfileList{}
+			if err := kube.List(ctx, profiles, kclient.InNamespace(vpc.Namespace)); err != nil {
+				return nil, fmt.Errorf("failed to list switch profiles: %w", err) // TODO replace with some internal error to not expose to the user
+			}
+			unsupported := map[string]meta.NOSType{}
+			for _, sp := range profiles.Items {
+				nos, err := meta.GetNOSFeatures(sp.Spec.NOSType)
+				if err != nil {
+					return nil, fmt.Errorf("switch profile %s: %w", sp.Name, err)
+				}
+				if !nos.VPCModeL3VNI {
+					unsupported[sp.Name] = sp.Spec.NOSType
+				}
+			}
+
+			if len(unsupported) > 0 {
+				for _, domain := range domains {
+					switches := &wiringapi.SwitchList{}
+					if err := kube.List(ctx, switches, kclient.InNamespace(vpc.Namespace), kclient.MatchingLabels{
+						wiringapi.ListLabelFabric(vpcFabric): wiringapi.ListLabelValue,
+						wiringapi.ListLabelDomain(domain):    wiringapi.ListLabelValue,
+					}); err != nil {
+						return nil, fmt.Errorf("failed to list switches: %w", err) // TODO replace with some internal error to not expose to the user
+					}
+					for _, sw := range switches.Items {
+						if nosType, ok := unsupported[sw.Spec.Profile]; ok && sw.Spec.Role.IsLeaf() {
+							return nil, fmt.Errorf("vpc mode %s isn't supported on switch %s with NOS %s in domain %s", vpc.Spec.Mode, sw.Name, nosType, domain) //nolint:err113
+						}
+					}
+				}
+			}
+		}
+
 		vlanNs := &wiringapi.VLANNamespace{}
 		err = kube.Get(ctx, ktypes.NamespacedName{Name: vpc.Spec.VLANNamespace, Namespace: vpc.Namespace}, vlanNs)
 		if err != nil {

@@ -886,6 +886,14 @@ func (conn *Connection) Validate(ctx context.Context, kube kclient.Reader, fabri
 				return nil, errors.Wrapf(err, "failed to get switch profile %s", sw.Spec.Profile) // TODO replace with some internal error to not expose to the user
 			}
 
+			nos, err := meta.GetNOSFeatures(sp.Spec.NOSType)
+			if err != nil {
+				return nil, fmt.Errorf("switch profile %s: %w", sw.Spec.Profile, err)
+			}
+			if conn.Spec.Mesh != nil && !nos.ConnectionMesh {
+				return nil, fmt.Errorf("mesh connection isn't supported on switch %s with NOS %s", switchName, sp.Spec.NOSType) //nolint:err113
+			}
+
 			allowedPorts, err := sp.Spec.GetAPI2NOSPortsFor(&sw.Spec)
 			if err != nil {
 				return nil, errors.Wrapf(err, "failed to get NOS port mapping for switch %s", switchName)

@@ -103,6 +103,13 @@ func hostBGPPrefixes(count int) []string {
 	return prefixes
 }
 
+func profileWithNOS(nosType meta.NOSType) *wiringapi.SwitchProfile {
+	return &wiringapi.SwitchProfile{
+		Name: "test-profile", Namespace: kmetav1.NamespaceDefault,
+		Spec: wiringapi.SwitchProfileSpec{NOSType: nosType},
+	}
+}
+
 func TestVPCValidation(t *testing.T) {
 	reservedCfg := &meta.FabricConfig{ReservedSubnets: []string{"10.0.0.0/8"}}
 	require.NoError(t, reservedCfg.WithReservedSubnets())
@@ -129,6 +136,15 @@ func TestVPCValidation(t *testing.T) {
 		}),
 	}
 
+	l3vni := func(vpc *v1beta1.VPC) { vpc.Spec.Mode = v1beta1.VPCModeL3VNI }
+	switchIn := func(role wiringapi.SwitchRole, domain string) *wiringapi.Switch {
+		return defaulted(&wiringapi.Switch{
+			Name: "switch-01", Namespace: kmetav1.NamespaceDefault,
+			Spec: wiringapi.SwitchSpec{Role: role, Profile: "test-profile", Topology: wiringapi.SwitchTopology{Domains: []string{domain}}},
+		})
+	}
+	cumulus := profileWithNOS(meta.NOSTypeCumulusMlx)
+
 	tests := []struct {
 		name      string
 		vpc       *v1beta1.VPC
@@ -136,6 +152,32 @@ func TestVPCValidation(t *testing.T) {
 		fabricCfg *meta.FabricConfig
 		err       bool
 	}{
+		{
+			name:    "l3vni vpc with a SONiC leaf in its domain",
+			vpc:     vpcGen("vpc-01", l3vni),
+			objects: withObjs(baseKubeObjs, switchIn(wiringapi.SwitchRoleServerLeaf, wiringapi.DefaultFabricDomain), profileWithNOS(meta.NOSTypeSONiCBCMBase)),
+		},
+		{
+			name:    "l3vni vpc with a Cumulus leaf in its domain",
+			vpc:     vpcGen("vpc-01", l3vni),
+			objects: withObjs(baseKubeObjs, switchIn(wiringapi.SwitchRoleServerLeaf, wiringapi.DefaultFabricDomain), cumulus),
+			err:     true,
+		},
+		{
+			name:    "l3vni vpc with a Cumulus leaf in another domain",
+			vpc:     vpcGen("vpc-01", l3vni),
+			objects: withObjs(baseKubeObjs, switchIn(wiringapi.SwitchRoleServerLeaf, "plane-b"), cumulus),
+		},
+		{
+			name:    "l3vni vpc with a Cumulus spine in its domain",
+			vpc:     vpcGen("vpc-01", l3vni),
+			objects: withObjs(baseKubeObjs, switchIn(wiringapi.SwitchRoleSpine, wiringapi.DefaultFabricDomain), cumulus),
+		},
+		{
+			name:    "l2vni vpc with a Cumulus leaf in its domain",
+			vpc:     vpcGen("vpc-01"),
+			objects: withObjs(baseKubeObjs, switchIn(wiringapi.SwitchRoleServerLeaf, wiringapi.DefaultFabricDomain), cumulus),
+		},
 		{
 			name: "valid vpc",
 			vpc:  vpcGen("vpc-01"),

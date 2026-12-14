@@ -613,6 +613,10 @@ func TestSwitchDomainsValidation(t *testing.T) {
 	}{
 		{name: "defaulted", sw: swGen()},
 		{name: "shared leaf", sw: swGen(domains("plane-b", "default"))},
+		{
+			name: "shared leaf on cumulus", err: "more than one domain isn't supported on switch leaf-01 with NOS cumulus-vx",
+			sw: swGen(domains("plane-b", "default"), func(sw *wiringapi.Switch) { sw.Spec.Profile = switchprofile.CumulusVX.Name }),
+		},
 		{name: "spine", sw: swGen(spine(65099), domains("plane-b"))},
 		{
 			name: "spine with the ASN of another domain", err: "spine leaf-01 ASN 65100 is not the spine ASN 65099 of domain plane-b",

@@ -522,6 +522,32 @@ func TestExternalAttachmentValidation(t *testing.T) {
 			err:     true,
 		},
 		{
+			name:    "proxy-ARP on a Cumulus switch",
+			extAtt:  staticExtAttGen("ext-att-01"),
+			objects: withObjs(baseObjs, leafWithNOS(meta.NOSTypeCumulusMlx)...),
+			err:     true,
+		},
+		{
+			name:    "proxy-ARP on a SONiC switch",
+			extAtt:  staticExtAttGen("ext-att-01"),
+			objects: withObjs(baseObjs, leafWithNOS(meta.NOSTypeSONiCBCMBase)...),
+		},
+		{
+			name: "prefix limit on a Cumulus switch",
+			extAtt: l3ExtAttGen("ext-att-01", func(att *v1beta1.ExternalAttachment) {
+				att.Spec.Neighbor.PrefixLimit = &v1beta1.ExternalAttachmentPrefixLimit{Max: 100}
+			}),
+			objects: withObjs(baseObjs, leafWithNOS(meta.NOSTypeCumulusMlx)...),
+			err:     true,
+		},
+		{
+			name: "prefix limit on a SONiC switch",
+			extAtt: l3ExtAttGen("ext-att-01", func(att *v1beta1.ExternalAttachment) {
+				att.Spec.Neighbor.PrefixLimit = &v1beta1.ExternalAttachmentPrefixLimit{Max: 100}
+			}),
+			objects: withObjs(baseObjs, leafWithNOS(meta.NOSTypeSONiCBCMBase)...),
+		},
+		{
 			name:    "last seq on a SONiC switch",
 			extAtt:  l3ExtAttGen("ext-att-01", withLastSeq),
 			objects: withObjs(baseObjs, leafWithNOS(meta.NOSTypeSONiCBCMBase)...),

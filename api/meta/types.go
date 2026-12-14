@@ -404,6 +404,17 @@ func (cfg *FabricConfig) Init(extraValidators ExtraValidators) (*FabricConfig, e
 			return nil, fmt.Errorf("config: gatewayCommunity community %s is the same as baseVPCCommunity", commStr) //nolint:err113
 		}
 	}
+	// the switches aren't known yet, so it has to fit every NOS the fabric may have
+	for _, nosType := range NOSTypes {
+		if !cfg.IncludeCumulus && slices.Contains(NOSTypesCumulus, nosType) {
+			continue
+		}
+		maxComms := nosFeatures[nosType].GatewayMaxCommunities
+		if maxComms > 0 && len(cfg.GatewayCommunities) > maxComms {
+			return nil, fmt.Errorf("config: gatewayCommunities: %d is more than the %d supported on %s switches", //nolint:err113
+				len(cfg.GatewayCommunities), maxComms, nosType)
+		}
+	}
 
 	cfg.ExtraValidators = extraValidators
 	if cfg.ExtraValidators.Peering == nil {
