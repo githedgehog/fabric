@@ -17,6 +17,12 @@ asPathLists:
   gateway-origin:
     members:
     - ^65011$
+  gateway-origin-any-hop:
+    members:
+    - _65011$
+  leaf-transit:
+    members:
+    - _65010_.*_65010_
 bfdProfiles:
   fabric:
     desiredMinimumTxInterval: 300
@@ -547,6 +553,20 @@ routeMaps:
         conditions:
           matchPrefixLists: static-ext-subnets
         result: accept
+  loopback-import:
+    statements:
+      "10":
+        conditions:
+          matchAsPathList: gateway-origin-any-hop
+          matchPrefixLists: all-vtep-prefixes
+        result: accept
+      "20":
+        conditions:
+          matchAsPathList: leaf-transit
+        result: reject
+      "65535":
+        conditions: {}
+        result: accept
   loopback-vtep:
     statements:
       "10":
@@ -555,7 +575,7 @@ routeMaps:
         result: accept
       "20":
         conditions:
-          matchAsPathList: gateway-origin
+          matchAsPathList: gateway-origin-any-hop
           matchPrefixLists: all-vtep-prefixes
         result: accept
       "100":
@@ -718,10 +738,12 @@ vrfs:
           ipv4Unicast: true
           ipv4UnicastExportPolicies:
           - loopback-vtep
+          ipv4UnicastImportPolicies:
+          - loopback-import
           l2vpnEvpn: true
           l2vpnEvpnImportPolicies:
           - l2vpn-neighbors
-          remoteAS: 65100
+          remoteAS: 65010
           updateSource: 172.30.8.5
         172.30.8.1:
           description: Fabric spine-02 loopback (spine-link)
@@ -730,10 +752,12 @@ vrfs:
           ipv4Unicast: true
           ipv4UnicastExportPolicies:
           - loopback-vtep
+          ipv4UnicastImportPolicies:
+          - loopback-import
           l2vpnEvpn: true
           l2vpnEvpnImportPolicies:
           - l2vpn-neighbors
-          remoteAS: 65100
+          remoteAS: 65010
           updateSource: 172.30.8.5
         172.30.128.12:
           bfdProfile: fabric
@@ -742,7 +766,7 @@ vrfs:
           ipv4Unicast: true
           ipv4UnicastExportPolicies:
           - protocol-loopback-only
-          remoteAS: 65100
+          remoteAS: 65010
         172.30.128.14:
           bfdProfile: fabric
           description: Fabric spine-01/E1/8 spine-01--fabric--leaf-04
@@ -750,7 +774,7 @@ vrfs:
           ipv4Unicast: true
           ipv4UnicastExportPolicies:
           - protocol-loopback-only
-          remoteAS: 65100
+          remoteAS: 65010
         172.30.128.23:
           bfdProfile: fabric
           description: Gateway gateway-1/enp2s2 leaf-04--gateway--gateway-1
@@ -771,7 +795,7 @@ vrfs:
           ipv4Unicast: true
           ipv4UnicastExportPolicies:
           - protocol-loopback-only
-          remoteAS: 65100
+          remoteAS: 65010
         172.30.128.36:
           bfdProfile: fabric
           description: Fabric spine-02/E1/8 spine-02--fabric--leaf-04
@@ -779,7 +803,7 @@ vrfs:
           ipv4Unicast: true
           ipv4UnicastExportPolicies:
           - protocol-loopback-only
-          remoteAS: 65100
+          remoteAS: 65010
       networkImportCheck: true
       routerID: 172.30.8.5
     enabled: true
