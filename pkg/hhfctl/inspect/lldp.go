@@ -8,13 +8,10 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/fatih/color"
-	"github.com/mattn/go-isatty"
 	wiringapi "go.githedgehog.com/fabric/api/wiring/v1beta1"
 	"go.githedgehog.com/fabric/pkg/util/apiutil"
 	kclient "sigs.k8s.io/controller-runtime/pkg/client"
@@ -45,6 +42,8 @@ type LLDPIn struct {
 type LLDPOut struct {
 	Neighbors        map[string]map[string]apiutil.LLDPNeighborStatus `json:"neighbors"`
 	GatewayNeighbors map[string]map[string]apiutil.LLDPNeighborStatus `json:"gatewayNeighbors,omitempty"`
+	Collected        map[string]apiutil.Collected                     `json:"collected,omitempty"`
+	GatewayCollected map[string]apiutil.Collected                     `json:"gatewayCollected,omitempty"`
 	Errs             []error                                          `json:"errors"`
 }
 
@@ -177,16 +176,6 @@ func lldpNeighborAge(now time.Time, neighbor apiutil.LLDPNeighbor, withTTL bool)
 }
 
 func (out *LLDPOut) MarshalText(in LLDPIn, now time.Time) (string, error) {
-	// TODO pass to a marshal func?
-	noColor := !isatty.IsTerminal(os.Stdout.Fd())
-
-	red := color.New(color.FgRed).SprintFunc()
-	dim := color.New(color.Faint).SprintFunc()
-	if noColor {
-		red = fmt.Sprint
-		dim = fmt.Sprint
-	}
-
 	str := &strings.Builder{}
 
 	age := "Age"
@@ -211,14 +200,14 @@ func (out *LLDPOut) MarshalText(in LLDPIn, now time.Time) (string, error) {
 	}
 
 	for _, group := range []struct {
-		kind    string
-		devices map[string]map[string]apiutil.LLDPNeighborStatus
-	}{{"Switch", out.Neighbors}, {"Gateway", out.GatewayNeighbors}} {
+		kind      string
+		devices   map[string]map[string]apiutil.LLDPNeighborStatus
+		collected map[string]apiutil.Collected
+	}{{"Switch", out.Neighbors, out.Collected}, {"Gateway", out.GatewayNeighbors, out.GatewayCollected}} {
 		kind, devices := group.kind, group.devices
 
 		for _, name := range slices.Sorted(maps.Keys(devices)) {
-			devStr := fmt.Sprintf("%s: %s\n", kind, name)
-			str.WriteString(devStr)
+			str.WriteString(deviceHeader(kind, name, group.collected[name], now))
 
 			data := [][]string{}
 			anyHidden := false
@@ -331,6 +320,7 @@ var (
 func LLDP(ctx context.Context, kube kclient.Reader, in LLDPIn) (*LLDPOut, error) {
 	out := &LLDPOut{
 		Neighbors: map[string]map[string]apiutil.LLDPNeighborStatus{},
+		Collected: map[string]apiutil.Collected{},
 	}
 
 	filter := apiutil.SwitchFilter{Names: in.Switches, Fabric: in.Fabric, Domain: in.Domain}
@@ -350,8 +340,12 @@ func LLDP(ctx context.Context, kube kclient.Reader, in LLDPIn) (*LLDPOut, error)
 
 	for _, swName := range slices.Sorted(maps.Keys(neighbors)) {
 		out.Neighbors[swName] = map[string]apiutil.LLDPNeighborStatus{}
+		out.Collected[swName] = neighbors[swName].Collected
+		if err := checkStale(swName, neighbors[swName].Collected, in.Strict); err != nil {
+			out.Errs = append(out.Errs, err)
+		}
 
-		for name, n := range neighbors[swName] {
+		for name, n := range neighbors[swName].Neighbors {
 			if !in.FabricConns && n.Type == apiutil.LLDPNeighborTypeFabric {
 				continue
 			}
@@ -385,11 +379,15 @@ func LLDP(ctx context.Context, kube kclient.Reader, in LLDPIn) (*LLDPOut, error)
 		return nil, fmt.Errorf("getting gateway lldp neighbors: %w", err)
 	}
 
-	out.GatewayNeighbors = gwNeighbors
-	if in.Strict {
-		for _, gwName := range slices.Sorted(maps.Keys(gwNeighbors)) {
-			for _, port := range slices.Sorted(maps.Keys(gwNeighbors[gwName])) {
-				out.Errs = append(out.Errs, lldpStrictErrs("gateway "+gwName, port, gwNeighbors[gwName][port])...)
+	out.GatewayNeighbors = map[string]map[string]apiutil.LLDPNeighborStatus{}
+	out.GatewayCollected = map[string]apiutil.Collected{}
+	for _, gwName := range slices.Sorted(maps.Keys(gwNeighbors)) {
+		out.GatewayNeighbors[gwName] = gwNeighbors[gwName].Neighbors
+		out.GatewayCollected[gwName] = gwNeighbors[gwName].Collected
+
+		if in.Strict {
+			for _, port := range slices.Sorted(maps.Keys(gwNeighbors[gwName].Neighbors)) {
+				out.Errs = append(out.Errs, lldpStrictErrs("gateway "+gwName, port, gwNeighbors[gwName].Neighbors[port])...)
 			}
 		}
 	}

@@ -11,6 +11,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	agentapi "go.githedgehog.com/fabric/api/agent/v1beta1"
 	gwintapi "go.githedgehog.com/fabric/api/gwint/v1alpha1"
@@ -191,8 +192,14 @@ func (d *lldpData) nos2APIPorts(ctx context.Context, in *switchInput, swName str
 	return ports, nil
 }
 
-// GetLLDPNeighbors returns the LLDP neighbors of the switches selected by the filter, keyed by switch name and port
-func GetLLDPNeighbors(ctx context.Context, kube kclient.Reader, filter SwitchFilter, opts LLDPNeighborsOpts) (map[string]map[string]LLDPNeighborStatus, error) {
+type LLDPDeviceStatus struct {
+	// port -> neighbors
+	Neighbors map[string]LLDPNeighborStatus `json:"neighbors,omitempty"`
+	Collected Collected                     `json:"collected"`
+}
+
+// GetLLDPNeighbors returns the LLDP neighbors of the switches selected by the filter, keyed by switch name
+func GetLLDPNeighbors(ctx context.Context, kube kclient.Reader, filter SwitchFilter, opts LLDPNeighborsOpts) (map[string]*LLDPDeviceStatus, error) {
 	if err := filter.Check(ctx, kube); err != nil {
 		return nil, err
 	}
@@ -202,14 +209,17 @@ func GetLLDPNeighbors(ctx context.Context, kube kclient.Reader, filter SwitchFil
 		return nil, err
 	}
 
-	out := map[string]map[string]LLDPNeighborStatus{}
+	out := map[string]*LLDPDeviceStatus{}
 	if err := forEachSwitch(ctx, kube, filter, nil, func(in *switchInput) error {
 		neighbors, err := lldpNeighbors(ctx, data, in, opts)
 		if err != nil {
 			return fmt.Errorf("getting LLDP neighbors for switch %s: %w", in.sw.Name, err)
 		}
 
-		out[in.sw.Name] = neighbors
+		out[in.sw.Name] = &LLDPDeviceStatus{
+			Neighbors: neighbors,
+			Collected: Collected{Time: in.ag.Status.LastHeartbeat, Stale: in.ag.IsHeartbeatStale(time.Now())},
+		}
 
 		return nil
 	}); err != nil {
@@ -349,8 +359,8 @@ func lldpNeighbors(ctx context.Context, data *lldpData, in *switchInput, opts LL
 }
 
 // GetGatewayLLDPNeighbors returns the LLDP neighbors of the gateways wired to the switches selected by the filter, keyed
-// by gateway name and interface. A selected gateway gets all of its links, including the ones to other switches.
-func GetGatewayLLDPNeighbors(ctx context.Context, kube kclient.Reader, filter SwitchFilter, opts LLDPNeighborsOpts) (map[string]map[string]LLDPNeighborStatus, error) {
+// by gateway name. A selected gateway gets all of its links, including the ones to other switches.
+func GetGatewayLLDPNeighbors(ctx context.Context, kube kclient.Reader, filter SwitchFilter, opts LLDPNeighborsOpts) (map[string]*LLDPDeviceStatus, error) {
 	if err := filter.Check(ctx, kube); err != nil {
 		return nil, err
 	}
@@ -425,7 +435,7 @@ func GetGatewayLLDPNeighbors(ctx context.Context, kube kclient.Reader, filter Sw
 		return descriptions[swName], nil
 	}
 
-	out := map[string]map[string]LLDPNeighborStatus{}
+	out := map[string]*LLDPDeviceStatus{}
 	for _, gwName := range slices.Sorted(maps.Keys(gateways)) {
 		ag := &gwintapi.GatewayAgent{}
 		if err := kube.Get(ctx, kclient.ObjectKey{Name: gwName, Namespace: kmetav1.NamespaceDefault}, ag); err != nil {
@@ -508,7 +518,8 @@ func GetGatewayLLDPNeighbors(ctx context.Context, kube kclient.Reader, filter Sw
 			}
 		}
 
-		out[gwName] = neighbors
+		// there is no collection interval to tell stale gateway state from
+		out[gwName] = &LLDPDeviceStatus{Neighbors: neighbors, Collected: Collected{Time: ag.Status.State.LastCollectedTime}}
 	}
 
 	return out, nil
