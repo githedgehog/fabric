@@ -19,6 +19,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"net"
 	"net/netip"
@@ -2092,22 +2093,44 @@ func cleanupFloat(val float64) float64 {
 }
 
 func (p *BroadcomProcessor) updateBFDPeerMetrics(ctx context.Context, reg *switchstate.Registry, swState *agentapi.SwitchState, ag *agentapi.Agent, portMap map[string]string) error {
+	sessions := map[oc.OpenconfigBfd_Bfd_BfdShopSessions_SingleHop_Key]*oc.OpenconfigBfd_Bfd_BfdShopSessions_SingleHop{}
+
 	ocBFD := &oc.OpenconfigBfd_Bfd{}
 	if err := p.client.Get(ctx, "/openconfig-bfd:bfd/openconfig-bfd-ext:bfd-shop-sessions", ocBFD); err != nil {
 		if !strings.Contains(err.Error(), errGRPCNotFound) {
 			return errors.Wrapf(err, "failed to get bfd shop sessions")
 		}
-
-		return nil
+	} else if ocBFD.BfdShopSessions != nil {
+		maps.Copy(sessions, ocBFD.BfdShopSessions.SingleHop)
 	}
 
-	if ocBFD.BfdShopSessions == nil {
-		return nil
+	// with GTSM the BFD sessions of numbered fabric and mesh links are multihop
+	if ag.Spec.Config.EnableGTSM {
+		ocBFD = &oc.OpenconfigBfd_Bfd{}
+		if err := p.client.Get(ctx, "/openconfig-bfd:bfd/openconfig-bfd-ext:bfd-mhop-sessions", ocBFD); err != nil {
+			if !strings.Contains(err.Error(), errGRPCNotFound) {
+				return errors.Wrapf(err, "failed to get bfd mhop sessions")
+			}
+		} else if ocBFD.BfdMhopSessions != nil {
+			for key, session := range ocBFD.BfdMhopSessions.MultiHop {
+				if session.State == nil {
+					continue
+				}
+				sessions[oc.OpenconfigBfd_Bfd_BfdShopSessions_SingleHop_Key(key)] = &oc.OpenconfigBfd_Bfd_BfdShopSessions_SingleHop{
+					State: &oc.OpenconfigBfd_Bfd_BfdShopSessions_SingleHop_State{
+						SessionState:       session.State.SessionState,
+						ActiveProfile:      session.State.ActiveProfile,
+						LastUpTime:         session.State.LastUpTime,
+						FailureTransitions: session.State.FailureTransitions,
+					},
+				}
+			}
+		}
 	}
 
 	now := time.Now()
 
-	for key, session := range ocBFD.BfdShopSessions.SingleHop {
+	for key, session := range sessions {
 		if session.State == nil {
 			continue
 		}

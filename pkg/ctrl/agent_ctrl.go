@@ -1083,6 +1083,7 @@ func (r *AgentReconciler) Reconcile(ctx context.Context, req kctrl.Request) (kct
 			FabricSubnet:          r.cfg.FabricSubnet,
 			ProxyExternalSubnet:   r.cfg.L2ProxyExternalSubnet,
 			DisableBFD:            fabric.DisableBFD,
+			EnableGTSM:            fabric.EnableGTSM,
 			// TODO: stop setting it after 26.06 release, 26.05 agents still read it
 			GatewayBFD:         !fabric.DisableBFD, //nolint:staticcheck
 			Alloy:              alloyCfg,

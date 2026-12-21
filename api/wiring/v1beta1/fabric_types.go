@@ -35,6 +35,9 @@ type FabricSpec struct {
 	LeafASNEnd uint32 `json:"leafASNEnd,omitempty"`
 	// DisableBFD disables BFD on the links between switches and on the sessions with the gateways
 	DisableBFD bool `json:"disableBFD,omitempty"`
+	// EnableGTSM uses GTSM (TTL security) on the BGP sessions between switches. Both ends of a session need it, so
+	// enable it only once every switch runs an agent that supports it. Only SONiC switches use it.
+	EnableGTSM bool `json:"enableGTSM,omitempty"`
 	// Domains is the set of spine layers in this Fabric, at least one is required
 	Domains map[string]FabricDomainSpec `json:"domains,omitempty"`
 }

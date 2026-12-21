@@ -640,6 +640,7 @@ vrfs:
     bgp:
       as: 65101
       asDot: true
+      disableFastExtFailover: true
       ipv4Unicast:
         enable: true
         maxPaths: 16
@@ -651,7 +652,6 @@ vrfs:
       neighbors:
         172.30.8.1:
           description: Fabric leaf-02 loopback (mesh)
-          disableConnectedCheck: true
           enabled: true
           ipv4Unicast: true
           ipv4UnicastExportPolicies:
@@ -660,10 +660,10 @@ vrfs:
           l2vpnEvpnImportPolicies:
           - l2vpn-neighbors
           remoteAS: 65102
+          ttlSecurityHops: 1
           updateSource: 172.30.8.0
         172.30.8.2:
           description: Fabric leaf-03 loopback (mesh)
-          disableConnectedCheck: true
           enabled: true
           ipv4Unicast: true
           ipv4UnicastExportPolicies:
@@ -672,6 +672,7 @@ vrfs:
           l2vpnEvpnImportPolicies:
           - l2vpn-neighbors
           remoteAS: 65103
+          ttlSecurityHops: 1
           updateSource: 172.30.8.0
         172.30.128.1:
           bfdProfile: fabric
@@ -694,6 +695,7 @@ vrfs:
           ipv4UnicastExportPolicies:
           - protocol-loopback-only
           remoteAS: 65102
+          ttlSecurityHops: 1
         172.30.128.5:
           bfdProfile: fabric
           description: Fabric leaf-02/E1/6 leaf-01--mesh--leaf-02
@@ -702,6 +704,7 @@ vrfs:
           ipv4UnicastExportPolicies:
           - protocol-loopback-only
           remoteAS: 65102
+          ttlSecurityHops: 1
         172.30.128.7:
           bfdProfile: fabric
           description: Fabric leaf-03/E1/5 leaf-01--mesh--leaf-03
@@ -710,6 +713,7 @@ vrfs:
           ipv4UnicastExportPolicies:
           - protocol-loopback-only
           remoteAS: 65103
+          ttlSecurityHops: 1
         172.30.128.9:
           bfdProfile: fabric
           description: Fabric leaf-03/E1/6 leaf-01--mesh--leaf-03
@@ -718,6 +722,7 @@ vrfs:
           ipv4UnicastExportPolicies:
           - protocol-loopback-only
           remoteAS: 65103
+          ttlSecurityHops: 1
       networkImportCheck: true
       routerID: 172.30.8.0
     enabled: true

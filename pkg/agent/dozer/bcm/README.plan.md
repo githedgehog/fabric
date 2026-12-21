@@ -226,6 +226,8 @@ in L2VNI mode (see #vpcs):
   - ECMP of up to 64 paths for eBGP, none for iBGP (which we do not use)
   - redistribute static and connected routes in default VRF / underlay
   - enable L2VPN, advertise all VNIs, and duplicate address detection
+  - with `enableGTSM` on the Fabric, disable fast-external-failover, see
+    [Loopback sessions and link failures](#loopback-sessions-and-link-failures)
     ```
     router bgp 65101
      router-id 172.30.8.0
@@ -377,6 +379,47 @@ neighbor 172.30.8.3
 A leaf with a [gateway connection](#gateway-connections) also advertises the gateway VTEPs,
 so that they reach the rest of the fabric.
 
+#### Loopback sessions and link failures
+
+By default the loopback sessions use `disable-connected-check`, which keeps their TTL at 1,
+and the default VRF keeps `fast-external-failover`. A session whose peer counts as directly
+connected goes down as soon as the interface it uses does: for a loopback session that is
+one specific link out of the parallel ones to its neighbor, so losing that link alone resets
+the session and withdraws its EVPN routes.
+
+With `enableGTSM` on the `Fabric`, the loopback and link sessions use GTSM
+(`ttl-security hops 1`) instead, and the default VRF has `no fast-external-failover`:
+```
+router bgp 65101
+ no fast-external-failover
+ !
+ neighbor 172.30.8.0
+  description "Fabric as7712-03 loopback (spine-link)"
+  remote-as 65100
+  update-source 172.30.8.3
+  ttl-security hops 1
+```
+- without `fast-external-failover`, a GTSM session goes down when it loses the route to its
+  peer: a loopback session with the last link to its neighbor, a link session with its own
+  link. A numbered session without GTSM does not, and waits for BFD; this is why the link
+  sessions use GTSM too.
+- unlike `ebgp-multihop`, GTSM keeps a loopback session from forming across 2 hops, e.g.
+  between two leaves through a spine.
+- the loopback sessions have no BFD: when a link fails with the carrier still up, their
+  multihop BFD times out together with the link's BFD and resets the session anyway.
+- with GTSM, BFD on numbered link sessions is multihop, so the agent reports both single-hop
+  and multihop BFD sessions.
+- the gateway sessions have no GTSM. When their link fails, BFD or the hold timer takes
+  them down, but the routes through them are withdrawn at once, as their next hop is no
+  longer connected. The hold timer is 9s only because the gateways run FRR's datacenter
+  defaults (3/9): we configure 60/180 on the switch.
+
+GTSM must be set on both ends, so a session between a switch with it and one without stays
+down. This is why it is off by default: enable it once every switch in the Fabric runs an
+agent that supports it, and expect the sessions between switches to drop while the agents
+apply it: loopback sessions come back within seconds, numbered link sessions can take about
+30s (the connect retry). Cumulus switches ignore it.
+
 #### Unnumbered links
 
 A fabric link whose `Connection` has no IP on either side runs BGP unnumbered instead. This
@@ -465,7 +508,8 @@ unicast, where we will advertise all VTEPs we know about (a mesh leaf has to tra
 its peers, so it never uses the narrower `loopback-vtep`), and for EVPN, where we will
 exchange overlay routes. This session will go down if all of the point-to-point sessions
 above are down, which would mean that this leaf is no longer able to reach this particular
-neighbor.
+neighbor. Mesh link and loopback sessions follow `enableGTSM` as the fabric ones do, see
+[Loopback sessions and link failures](#loopback-sessions-and-link-failures).
 ```
 neighbor 172.30.8.2
   description "Fabric leaf-03 loopback (mesh)"

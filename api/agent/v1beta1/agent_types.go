@@ -104,6 +104,7 @@ type AgentSpecConfig struct {
 	FabricSubnet        string `json:"fabricSubnet,omitempty"`
 	ProxyExternalSubnet string `json:"proxyExternalSubnet,omitempty"`
 	DisableBFD          bool   `json:"disableBFD,omitempty"`
+	EnableGTSM          bool   `json:"enableGTSM,omitempty"`
 	// Deprecated: ignored, DisableBFD covers it. TODO: remove after 26.07 release, as 26.06 agents still have it saved
 	GatewayBFD         bool              `json:"gatewayBFD,omitempty"`
 	Alloy              alloy.Config      `json:"alloy,omitempty"`
