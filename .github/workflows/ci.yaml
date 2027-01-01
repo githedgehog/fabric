@@ -64,7 +64,7 @@ jobs:
           just --timestamp gen _lint
 
       - name: More Go lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           # keep in sync with hack/tools.just
           version: v2.15.0
